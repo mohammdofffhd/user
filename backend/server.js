@@ -61,6 +61,15 @@ app.get("/pair",async(req,res)=>{
   return res.status(502).json({error:"تعذر إنشاء كود الربط. انتظر 10 ثوانٍ ثم حاول مجددًا."});
  }finally{pairLocks.delete(key);}
 });
+
+app.get("/status", (req,res)=>{
+ const phone=cleanPhone(req.query.phone),token=clientToken(req);
+ if(!token)return res.status(400).json({error:"تعذر تمييز هذا الجهاز."});
+ if(phone.length<8||phone.length>15)return res.status(400).json({error:"رقم الهاتف غير صحيح."});
+ const entry=sessions.get(sessionKey(phone,token));
+ const connected=Boolean(entry?.sock?.user && !entry.closed);
+ return res.json({connected,state:connected?"connected":entry?.closed?"closed":entry?"connecting":"waiting"});
+});
 app.get("/check",async(req,res)=>{
  const phone=cleanPhone(req.query.phone),username=String(req.query.username||"").trim().replace(/^@/,"").toLowerCase(),token=clientToken(req);
  if(!token)return res.status(400).json({error:"تعذر تمييز هذا الجهاز. حدّث التطبيق."});
