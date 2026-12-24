@@ -401,8 +401,9 @@ public class MainActivity extends Activity {
                 if(body==null){codeView.setText("تعذر الوصول للسيرفر. اضغط إعادة المحاولة.");statusView.setText("فشل الاتصال بالسيرفر.");return;}
                 try{
                     JSONObject json=new JSONObject(body); String code=json.optString("code","").trim();
-                    if(code.isEmpty()){codeView.setText(json.optString("error","لم يصل كود الربط."));statusView.setText("لم يتم إنشاء الكود.");return;}
-                    pairingCode=code; codeView.setText("كود الربط: "+pairingCode+"\nانسخه وأدخله في واتساب.");
+                    if(code.isEmpty() && !json.optBoolean("connected",false)){codeView.setText(json.optString("error","لم يصل كود الربط."));statusView.setText("لم يتم إنشاء الكود.");return;}
+                    if(!code.isEmpty()){ pairingCode=code; codeView.setText("كود الربط: "+pairingCode+"\nانسخه وأدخله في واتساب."); }
+                    else { codeView.setText("الجلسة موجودة؛ نتحقق من اتصال واتساب..."); }
                     statusView.setText("بانتظار إدخال الكود في واتساب…"); pairingPending=true; pairPollCount=0;
                     handler.removeCallbacks(pairPollRunnable); handler.postDelayed(pairPollRunnable,2500);
                 }catch(Exception e){codeView.setText("رد السيرفر غير مفهوم.");}
@@ -432,6 +433,12 @@ public class MainActivity extends Activity {
                             prefs.edit().putBoolean("waConnected",true).apply();
                             toast("تم الاتصال بنجاح.");
                             buildScreen();
+                            return;
+                        }
+                        if(statusJson != null && "closed".equalsIgnoreCase(statusJson.optString("state",""))){
+                            pairingPending=false;
+                            if(statusView!=null) statusView.setText("انقطع اتصال واتساب قبل اكتمال الربط. اطلب كودًا جديدًا وحاول مرة أخرى.");
+                            if(codeView!=null) codeView.setText("لم تكتمل الجلسة. لم يتم إدخالك إلى التطبيق.");
                             return;
                         }
                     }catch(Exception ignored){}
