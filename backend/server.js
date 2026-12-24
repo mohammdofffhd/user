@@ -5,13 +5,30 @@ import os from "node:os";
 import fs from "node:fs/promises";
 import { useMultiFileAuthState, makeWASocket, DisconnectReason } from "@whiskeysockets/baileys";
 const app=express(); app.disable("x-powered-by"); app.use(express.json({limit:"16kb"})); app.set("trust proxy",1);
-const PORT=Number(process.env.PORT||3000), sessions=new Map(), pairAttempts=new Map(), checkAttempts=new Map();
+const PORT=Number(process.env.PORT||3000), sessions=new Map(), pairAttempts=new Map(), checkAttempts=new Map(), pairLocks=new Map();
 const authRoot=path.join(os.tmpdir(),"user-wa-sessions");
 const cleanPhone=v=>String(v||"").replace(/[^0-9]/g,"");
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function clientToken(req){const v=String(req.get("x-user-device-token")||"");return /^[a-f0-9-]{36}$/i.test(v)?v:"";}
 function sessionKey(phone,token){return phone+":"+createHash("sha256").update(token).digest("hex");}
 function withinLimit(map,key,max,windowMs){const now=Date.now(),recent=(map.get(key)||[]).filter(t=>now-t<windowMs);if(recent.length>=max){map.set(key,recent);return false;}recent.push(now);map.set(key,recent);return true;}
 function validUsername(n){return typeof n==="string"&&n.length>=3&&n.length<=35&&/^[a-z0-9._]+$/i.test(n)&&/[a-z]/i.test(n)&&!n.startsWith(".")&&!n.endsWith(".")&&!n.includes("..")&&!n.toLowerCase().startsWith("www.")&&!/\.(com|net|org|html?|php|js|pdf)$/i.test(n)&&!/(whatsapp|instagram|facebook|oculus)/i.test(n);}
+function createSession(key,state,saveCreds){
+ const sock=makeWASocket({auth:state,printQRInTerminal:false,browser:["USER","Chrome","1.0"],connectTimeoutMs:60000,keepAliveIntervalMs:30000,logger:{level:"silent",child(){return this;},trace(){},debug(){},info(){},warn(){},error(){},fatal(){}}});
+ const entry={sock,createdAt:Date.now(),closed:false};
+ sock.ev.on("creds.update",saveCreds);
+ sock.ev.on("connection.update",u=>{
+  if(u.connection==="close"){
+   entry.closed=true;
+   const status=u.lastDisconnect?.error?.output?.statusCode;
+   console.error("WhatsApp socket closed:",status||"unknown");
+   if(status===DisconnectReason.loggedOut)sessions.delete(key);
+  }
+  if(u.connection==="open")entry.closed=false;
+ });
+ sessions.set(key,entry);
+ return entry;
+}
 app.get("/health",(_req,res)=>res.json({ok:true,service:"USER backend",usernameCheck:true}));
 app.get("/pair",async(req,res)=>{
  const phone=cleanPhone(req.query.phone),token=clientToken(req);
@@ -19,17 +36,30 @@ app.get("/pair",async(req,res)=>{
  if(phone.length<8||phone.length>15)return res.status(400).json({error:"أدخل رقمًا دوليًا صحيحًا مع مفتاح الدولة."});
  const ip=req.ip||req.socket.remoteAddress||"unknown";
  if(!withinLimit(pairAttempts,ip,5,3600000))return res.status(429).json({error:"تم تجاوز الحد المؤقت لطلبات الربط من هذا الاتصال."});
+ const key=sessionKey(phone,token);
+ if(pairLocks.has(key))return res.status(409).json({error:"طلب الربط قيد التنفيذ. انتظر قليلًا ثم حاول مجددًا."});
+ pairLocks.set(key,true);
  try{
-  const key=sessionKey(phone,token);let entry=sessions.get(key);
-  if(!entry){
-   const folder=path.join(authRoot,createHash("sha256").update(key).digest("hex"));await fs.mkdir(folder,{recursive:true});
+  const folder=path.join(authRoot,createHash("sha256").update(key).digest("hex"));
+  await fs.mkdir(folder,{recursive:true});
+  let entry=sessions.get(key);
+  if(!entry||entry.closed){
    const {state,saveCreds}=await useMultiFileAuthState(folder);
-   const sock=makeWASocket({auth:state,printQRInTerminal:false,browser:["USER","Chrome","1.0"],logger:{level:"silent",child(){return this;},trace(){},debug(){},info(){},warn(){},error(){},fatal(){}}});
-   sock.ev.on("creds.update",saveCreds);entry={sock,createdAt:Date.now()};sessions.set(key,entry);
-   sock.ev.on("connection.update",u=>{if(u.connection==="close"&&u.lastDisconnect?.error?.output?.statusCode===DisconnectReason.loggedOut)sessions.delete(key);});
+   entry=createSession(key,state,saveCreds);
   }
-  const code=await entry.sock.requestPairingCode(phone);return res.json({code:String(code).match(/.{1,4}/g)?.join("-")||String(code)});
- }catch(e){console.error("Pair request failed:",e?.message||"unknown");return res.status(502).json({error:"تعذر إنشاء كود الربط حاليًا. حاول لاحقًا."});}
+  await wait(5000);
+  if(entry.closed){
+   const {state,saveCreds}=await useMultiFileAuthState(folder);
+   entry=createSession(key,state,saveCreds);
+   await wait(5000);
+  }
+  if(entry.closed)throw new Error("WhatsApp connection closed before pairing request");
+  const code=await entry.sock.requestPairingCode(phone);
+  return res.json({code:String(code).match(/.{1,4}/g)?.join("-")||String(code)});
+ }catch(e){
+  console.error("Pair request failed:",e?.output?.statusCode||e?.message||"unknown");
+  return res.status(502).json({error:"تعذر إنشاء كود الربط. انتظر 10 ثوانٍ ثم حاول مجددًا."});
+ }finally{pairLocks.delete(key);}
 });
 app.get("/check",async(req,res)=>{
  const phone=cleanPhone(req.query.phone),username=String(req.query.username||"").trim().replace(/^@/,"").toLowerCase(),token=clientToken(req);
