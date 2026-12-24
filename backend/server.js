@@ -55,7 +55,7 @@ app.get("/pair",async(req,res)=>{
   }
   if(entry.closed)throw new Error("WhatsApp connection closed before pairing request");
   const code=await entry.sock.requestPairingCode(phone);
-  return res.json({code:String(code).match(/.{1,4}/g)?.join("-")||String(code)});
+  return res.json({code:String(code)});
  }catch(e){
   console.error("Pair request failed:",e?.output?.statusCode||e?.message||"unknown");
   return res.status(502).json({error:"تعذر إنشاء كود الربط. انتظر 10 ثوانٍ ثم حاول مجددًا."});
