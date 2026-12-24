@@ -507,7 +507,7 @@ public class MainActivity extends Activity {
     private void upsertCandidate(String name, String status) {
         for (int i = 0; i < candidates.size(); i++) {
             Candidate c = candidates.get(i);
-            if (showAvailableOnly && !c.status.startsWith("متاح")) continue;\n            if (showAvailableOnly && !c.status.startsWith("متاح")) continue;
+            if (showAvailableOnly && !c.status.startsWith("متاح")) continue;
             if (c.name.equals(name)) {
                 c.status = status;
                 selectedIndex = i;
@@ -532,7 +532,7 @@ public class MainActivity extends Activity {
         int displayCount = Math.min(candidates.size(), 80);
         for (int i = 0; i < displayCount; i++) {
             final int index = i;
-            Candidate c = candidates.get(i);
+            Candidate c = candidates.get(i);\n            if (showAvailableOnly && !c.status.startsWith("متاح")) continue;
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
