@@ -103,6 +103,7 @@ public class MainActivity extends Activity {
         buildScreen();
         refreshResults();
         updateTimerText();
+        restoreConnectionState();
     }
 
     @Override
@@ -314,7 +315,7 @@ public class MainActivity extends Activity {
 
     private void checkOneCandidate() {
         String name = candidateInput.getText().toString().trim().toLowerCase(Locale.ROOT).replaceFirst("^@", "");
-        String phone = phoneInput.getText().toString().replaceAll("[^0-9]", "");
+        String phone = prefs.getString("phone", "").replaceAll("[^0-9]", "");
         String base = serverInput.getText().toString().trim().replaceAll("/+$", "");
 
         if (phone.length() < 6) {
@@ -412,7 +413,7 @@ public class MainActivity extends Activity {
     private final Runnable pairPollRunnable = new Runnable() {
         @Override public void run() {
             if(!pairingPending || whatsappConnected) return;
-            if(pairPollCount++>=36){
+            if(pairPollCount++>=60){
                 pairingPending=false;
                 if(statusView!=null) statusView.setText("انتهت مهلة الانتظار. إذا أدخلت الكود ولم يتصل، اطلب كودًا جديدًا.");
                 if(codeView!=null) codeView.setText("لم نتأكد من الاتصال بعد. يمكنك إعادة المحاولة.");
@@ -425,7 +426,8 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(!pairingPending)return;
                     try{
-                        if(body!=null && new JSONObject(body).optBoolean("connected",false)){
+                        JSONObject statusJson = body == null ? null : new JSONObject(body);
+                        if(statusJson != null && statusJson.optBoolean("connected",false) && "connected".equalsIgnoreCase(statusJson.optString("state",""))){
                             pairingPending=false; whatsappConnected=true;
                             prefs.edit().putBoolean("waConnected",true).apply();
                             toast("تم الاتصال بنجاح.");
@@ -433,12 +435,17 @@ public class MainActivity extends Activity {
                             return;
                         }
                     }catch(Exception ignored){}
-                    if(statusView!=null) statusView.setText("بانتظار تأكيد واتساب… ("+(pairPollCount*3)+" ثانية)");
+                    if(statusView!=null) statusView.setText("حالة الاتصال: "+(body == null ? "السيرفر لا يرد" : safeStatusState(body))+" — بانتظار تأكيد واتساب… ("+(pairPollCount*3)+" ثانية)");
                     handler.postDelayed(pairPollRunnable,3000);
                 });
             });
         }
     };
+
+    private String safeStatusState(String body) {
+        try { return new JSONObject(body).optString("state", "غير معروفة"); }
+        catch (Exception e) { return "رد غير مفهوم"; }
+    }
 
     private void copyPairingCode() {
         if (pairingCode.isEmpty()) {
