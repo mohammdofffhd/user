@@ -45,18 +45,18 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    private static final int DARK = Color.rgb(7, 12, 17);
-    private static final int PANEL = 0xE815202A;
-    private static final int BLUE = Color.rgb(20, 144, 222);
-    private static final int BAR_BLUE = Color.rgb(0, 126, 190);
-    private static final int GREEN = Color.rgb(0, 190, 91);
-    private static final int RED = Color.rgb(207, 42, 46);
+    private static final int DARK = Color.rgb(4, 9, 8);
+    private static final int PANEL = 0xF0111D19;
+    private static final int BLUE = Color.rgb(22, 112, 91);
+    private static final int BAR_BLUE = Color.rgb(5, 42, 31);
+    private static final int GREEN = Color.rgb(0, 220, 125);
+    private static final int RED = Color.rgb(207, 65, 65);
     private static final int PURPLE = Color.rgb(108, 29, 151);
     private static final int TEXT = Color.rgb(247, 249, 251);
     private static final int MUTED = Color.rgb(185, 198, 209);
     private static final String PREFS = "user_app_state";
     private static final String PAIR_PATH = "/pair";
-    private static final String CHECK_PATH = "/check";
+    private static final String CHECK_PATH = "/check";\n    private static final String STATUS_PATH = "/status";\n    private boolean whatsappConnected = false;\n    private boolean pairingPending = false;\n    private boolean showAvailableOnly = false;\n    private int pairPollCount = 0;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
@@ -117,208 +117,150 @@ public class MainActivity extends Activity {
 
     private void buildScreen() {
         FrameLayout frame = new FrameLayout(this);
-        ImageView background = new ImageView(this);
-        background.setImageResource(com.user.app.R.drawable.moon_background);
-        background.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        frame.addView(background, new FrameLayout.LayoutParams(-1, -1));
-
-        View shade = new View(this);
-        shade.setBackgroundColor(0xA8000000);
-        frame.addView(shade, new FrameLayout.LayoutParams(-1, -1));
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setClipToPadding(false);
+        frame.setBackgroundColor(DARK);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        page.setPadding(dp(14), dp(12), dp(14), dp(26));
+        page.setPadding(dp(18), dp(16), dp(18), dp(24));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(page);
+        frame.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout appBar = new LinearLayout(this);
-        appBar.setOrientation(LinearLayout.HORIZONTAL);
-        appBar.setGravity(Gravity.CENTER_VERTICAL);
-        appBar.setPadding(dp(12), dp(10), dp(12), dp(10));
-        appBar.setBackgroundColor(BAR_BLUE);
-
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(com.user.app.R.drawable.user_icon);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(42), dp(42));
-        appBar.addView(icon, iconLp);
-
-        TextView appTitle = text("يوزرات واتساب · USER", 18, Color.WHITE, true);
-        appTitle.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1f);
-        titleLp.setMargins(dp(10), 0, 0, 0);
-        appBar.addView(appTitle, titleLp);
-        Button settings = smallButton("⚙", 0xFF075E96);
-        appBar.addView(settings, new LinearLayout.LayoutParams(dp(48), dp(42)));
-        settings.setOnClickListener(v -> showSettingsDialog());
-
-        page.addView(appBar, matchWrap());
-        addSpace(page, 12);
-
-        LinearLayout intro = card();
-        Button help = button("شرح طريقة الاستخدام", PURPLE);
-        intro.addView(help, matchWrap());
-        help.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("طريقة استخدام USER")
-                .setMessage("1) أدخل عنوان السيرفر الذي جهّزه مالك الخدمة.\n2) أدخل رقمك الدولي واضغط «تنصيب» لطلب كود الربط من السيرفر.\n3) انسخ الكود وأكمل الربط من واتساب ← الأجهزة المرتبطة ← ربط جهاز ← ربط برقم الهاتف.\n4) اختر نمط الأسماء لتوليد قائمة مرشّحات محلية، ثم اختر اسمًا واحدًا واضغط «فحص الاسم» لإرسال طلب واحد للسيرفر.\n5) النتائج والتقدم تُحفظ على هذا الجهاز.\n\nمهم: التطبيق وحده لا يشغّل السيرفر. يجب أن يوفر السيرفر مساري /pair و/check وأن يعزل بيانات كل مستخدم عن الآخرين.")
-                .setPositiveButton("فهمت", null).show());
-
-        TextView logoTitle = text("USER", 30, GREEN, true);
-        logoTitle.setGravity(Gravity.CENTER);
-        intro.addView(logoTitle, matchWrap());
-        TextView subTitle = text("فاحص يوزرات واتساب", 20, TEXT, true);
-        subTitle.setGravity(Gravity.CENTER);
-        intro.addView(subTitle, matchWrap());
-        addSpace(intro, 10);
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView brand = text("USER", 28, GREEN, true);
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView brandSub = text(whatsappConnected ? "متصل بواتساب ●" : "فاحص أسماء واتساب", 13, whatsappConnected ? GREEN : MUTED, true);
+        header.addView(brandSub);
+        page.addView(header, matchWrap());
+        addSpace(page, 18);
 
         serverInput = edit("https://user-backend-tzt0.onrender.com", "");
         serverInput.setVisibility(View.GONE);
-        page.addView(intro, matchWrap());
-        addSpace(page, 10);
 
-        LinearLayout typesCard = card();
-        typesCard.addView(sectionTitle("اختر شكل الاسم"));
-        String[] typeLabels = {"شبه ثنائي", "شبه ثلاثي", "رباعي", "شبه رباعي", "خماسي"};
-        LinearLayout rowOne = horizontalRow();
-        LinearLayout rowTwo = horizontalRow();
-        for (int i = 0; i < typeLabels.length; i++) {
-            final int index = i;
-            Button b = button(typeLabels[i], i == selectedType ? GREEN : BLUE);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(54), 1f);
-            lp.setMargins(dp(2), dp(2), dp(2), dp(2));
-            (i < 3 ? rowOne : rowTwo).addView(b, lp);
-            b.setOnClickListener(v -> {
-                selectedType = index;
-                for (int j = 0; j < rowOne.getChildCount(); j++) {
-                    Button x = (Button) rowOne.getChildAt(j);
-                    x.setBackgroundTintList(android.content.res.ColorStateList.valueOf(j == selectedType ? GREEN : BLUE));
-                }
-                for (int j = 0; j < rowTwo.getChildCount(); j++) {
-                    Button x = (Button) rowTwo.getChildAt(j);
-                    x.setBackgroundTintList(android.content.res.ColorStateList.valueOf((j + 3) == selectedType ? GREEN : BLUE));
-                }
-                statusView.setText("النمط المحدد: " + typeLabels[selectedType] + " — أنشئ قائمة مرشّحات للمراجعة.");
-            });
+        if (!whatsappConnected) {
+            LinearLayout hero = card();
+            hero.setPadding(dp(20), dp(22), dp(20), dp(22));
+            TextView symbol = text("◉", 54, GREEN, true);
+            symbol.setGravity(Gravity.CENTER);
+            hero.addView(symbol, matchWrap());
+            TextView title = text("ربط حساب واتساب", 25, TEXT, true);
+            title.setGravity(Gravity.CENTER);
+            hero.addView(title, matchWrap());
+            TextView desc = text("أدخل رقمك الدولي لطلب كود الربط. بعد إدخال الكود في واتساب سنتحقق من نجاح الاتصال تلقائيًا.", 14, MUTED, false);
+            desc.setGravity(Gravity.CENTER);
+            desc.setPadding(dp(4), dp(10), dp(4), dp(18));
+            hero.addView(desc, matchWrap());
+            hero.addView(label("رقم واتساب مع مفتاح الدولة"));
+            phoneInput = edit(prefs.getString("phone", ""), "مثال: 972598xxxxxx");
+            phoneInput.setInputType(InputType.TYPE_CLASS_PHONE);
+            hero.addView(phoneInput, matchWrap());
+            addSpace(hero, 12);
+            pairButton = button("طلب كود الربط", GREEN);
+            hero.addView(pairButton, matchWrap());
+            pairButton.setOnClickListener(v -> requestPairingCode());
+            codeView = text("سيظهر كود الربط هنا", 19, GREEN, true);
+            codeView.setGravity(Gravity.CENTER);
+            codeView.setPadding(0, dp(18), 0, dp(8));
+            hero.addView(codeView, matchWrap());
+            Button copyCode = button("نسخ الكود وفتح واتساب", BLUE);
+            hero.addView(copyCode, matchWrap());
+            copyCode.setOnClickListener(v -> copyPairingCode());
+            statusView = text("بانتظار طلب الربط", 14, MUTED, false);
+            statusView.setGravity(Gravity.CENTER);
+            statusView.setPadding(0, dp(12), 0, 0);
+            hero.addView(statusView, matchWrap());
+            page.addView(hero, matchWrap());
+            addSpace(page, 12);
+            LinearLayout steps = card();
+            steps.addView(sectionTitle("طريقة الربط"));
+            steps.addView(text("١. اطلب كود الربط من هنا.\n٢. افتح واتساب ← الأجهزة المرتبطة ← ربط جهاز.\n٣. اختر الربط برقم الهاتف وأدخل الكود.\n٤. اترك التطبيق مفتوحًا حتى يتأكد الاتصال وينقلك للرئيسية.", 14, MUTED, false), matchWrap());
+            page.addView(steps, matchWrap());
+        } else {
+            LinearLayout connected = card();
+            connected.setBackground(makeBackground(0xFF071A13, 0xFF087A48, 16));
+            connected.addView(text("✓  تم الاتصال بنجاح", 21, GREEN, true), matchWrap());
+            connected.addView(text("حساب واتساب متصل وجاهز للفحص", 14, MUTED, false), matchWrap());
+            page.addView(connected, matchWrap());
+            addSpace(page, 12);
+
+            LinearLayout nav = horizontalRow();
+            Button all = button("الرئيسية والفحص", GREEN);
+            Button available = button("الأسماء المتاحة", BLUE);
+            LinearLayout.LayoutParams navLp = new LinearLayout.LayoutParams(0, dp(50), 1f);
+            navLp.setMargins(dp(3), 0, dp(3), 0);
+            nav.addView(all, navLp); nav.addView(available, navLp);
+            all.setOnClickListener(v -> { showAvailableOnly=false; refreshResults(); statusView.setText("عرض كل الأسماء."); });
+            available.setOnClickListener(v -> { showAvailableOnly=true; refreshResults(); statusView.setText("يعرض الآن الأسماء المؤكدة المتاحة فقط."); });
+            page.addView(nav, matchWrap());
+            addSpace(page, 12);
+
+            LinearLayout stats = card();
+            stats.addView(sectionTitle("ملخص الفحص"));
+            countsView = text("المتاح: 0  |  غير المتاح: 0  |  بانتظار المراجعة: 0", 14, GREEN, true);
+            stats.addView(countsView, matchWrap());
+            progressView = text("التقدم: 0 / 0", 13, MUTED, false);
+            stats.addView(progressView, matchWrap());
+            page.addView(stats, matchWrap());
+            addSpace(page, 12);
+
+            LinearLayout typesCard = card();
+            typesCard.addView(sectionTitle("توليد قائمة المرشّحات"));
+            String[] typeLabels = {"شبه ثلاثي", "شبه رباعي", "رباعي", "خماسي", "سداسي"};
+            LinearLayout typeRow = horizontalRow();
+            for (int i=0;i<typeLabels.length;i++) {
+                final int ix=i;
+                Button b=smallButton(typeLabels[i], i==selectedType?GREEN:BLUE);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(44),1f);
+                lp.setMargins(dp(2),0,dp(2),0); typeRow.addView(b,lp);
+                b.setOnClickListener(v->{selectedType=ix; for(int j=0;j<typeRow.getChildCount();j++) ((Button)typeRow.getChildAt(j)).setBackgroundTintList(android.content.res.ColorStateList.valueOf(j==selectedType?GREEN:BLUE));});
+            }
+            typesCard.addView(typeRow,matchWrap());
+            typesCard.addView(label("عدد الأسماء (1–500)"));
+            amountInput=edit("100","100"); amountInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+            typesCard.addView(amountInput,matchWrap());
+            Button generate=button("توليد قائمة الأسماء",GREEN);
+            typesCard.addView(generate,matchWrap()); generate.setOnClickListener(v->generateCandidates());
+            page.addView(typesCard,matchWrap()); addSpace(page,12);
+
+            LinearLayout session=card();
+            session.addView(sectionTitle("جلسة المراجعة"));
+            session.addView(label("مدة الجلسة بالدقائق"));
+            durationInput=edit("30","30"); durationInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(durationInput,matchWrap());
+            session.addView(label("الفاصل الأدنى بين طلبات الفحص بالثواني"));
+            delayInput=edit("5","5"); delayInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(delayInput,matchWrap());
+            timerView=text("الوقت المتبقي: --:--",22,TEXT,true); session.addView(timerView,matchWrap());
+            sessionButton=button("بدء جلسة المراجعة",GREEN); session.addView(sessionButton,matchWrap());
+            sessionButton.setOnClickListener(v->{if(sessionRunning)pauseSession(true);else resumeSession();});
+            page.addView(session,matchWrap()); addSpace(page,12);
+
+            LinearLayout selected=card();
+            selected.addView(sectionTitle("فحص اسم محدد"));
+            candidateInput=edit("","اكتب الاسم أو اختره من القائمة"); candidateInput.setSingleLine(true);
+            selected.addView(candidateInput,matchWrap());
+            LinearLayout actions=horizontalRow();
+            checkButton=button("فحص الاسم",GREEN); Button copy=button("نسخ الاسم",BLUE);
+            LinearLayout.LayoutParams actLp=new LinearLayout.LayoutParams(0,dp(50),1f); actLp.setMargins(dp(3),0,dp(3),0);
+            actions.addView(checkButton,actLp); actions.addView(copy,actLp); selected.addView(actions,matchWrap());
+            copy.setOnClickListener(v->copyText(candidateInput.getText().toString().trim(),"username"));
+            checkButton.setOnClickListener(v->checkOneCandidate());
+            statusView=text("اختر اسمًا ثم ابدأ جلسة المراجعة.",14,MUTED,false); selected.addView(statusView,matchWrap());
+            page.addView(selected,matchWrap()); addSpace(page,12);
+
+            LinearLayout results=card();
+            results.addView(sectionTitle(showAvailableOnly?"الأسماء المتاحة":"قائمة الأسماء والنتائج"));
+            Button export=button("تصدير القائمة TXT",BLUE); results.addView(export,matchWrap()); export.setOnClickListener(v->exportResults());
+            resultList=new LinearLayout(this); resultList.setOrientation(LinearLayout.VERTICAL); results.addView(resultList,matchWrap());
+            page.addView(results,matchWrap()); addSpace(page,12);
+            Button disconnect=button("فصل الحساب وإعادة الربط",RED);
+            page.addView(disconnect,matchWrap());
+            disconnect.setOnClickListener(v->{whatsappConnected=false; pairingPending=false; buildScreen();});
         }
-        typesCard.addView(rowOne, matchWrap());
-        typesCard.addView(rowTwo, matchWrap());
-
-        Button stop = button("إيقاف الجلسة", RED);
-        typesCard.addView(stop, matchWrap());
-        stop.setOnClickListener(v -> pauseSession(true));
-        statusView = text("اختر نمطًا ثم أنشئ قائمة أسماء للمراجعة.", 14, Color.YELLOW, false);
-        statusView.setPadding(dp(2), dp(10), dp(2), dp(4));
-        typesCard.addView(statusView, matchWrap());
-        page.addView(typesCard, matchWrap());
-        addSpace(page, 10);
-
-        LinearLayout generator = card();
-        generator.addView(sectionTitle("توليد قائمة المرشّحات"));
-        generator.addView(label("عدد الأسماء (1–500)"));
-        amountInput = edit("100", "100");
-        amountInput.setInputType(InputType.TYPE_CLASS_NUMBER);
-        generator.addView(amountInput, matchWrap());
-        Button generate = button("توليد قائمة الأسماء", GREEN);
-        generator.addView(generate, matchWrap());
-        generate.setOnClickListener(v -> generateCandidates());
-        page.addView(generator, matchWrap());
-        addSpace(page, 10);
-
-        LinearLayout session = card();
-        session.addView(sectionTitle("جلسة المراجعة والتحكم"));
-        session.addView(label("مدة الجلسة بالدقائق"));
-        durationInput = edit("30", "30");
-        durationInput.setInputType(InputType.TYPE_CLASS_NUMBER);
-        session.addView(durationInput, matchWrap());
-        session.addView(label("الفاصل الأدنى بين طلبات التحقق (ثانية)"));
-        delayInput = edit("5", "5");
-        delayInput.setInputType(InputType.TYPE_CLASS_NUMBER);
-        session.addView(delayInput, matchWrap());
-        timerView = text("الوقت المتبقي: --:--", 22, TEXT, true);
-        timerView.setPadding(0, dp(8), 0, dp(2));
-        session.addView(timerView, matchWrap());
-        progressView = text("التقدم: 0 / 0", 14, MUTED, false);
-        session.addView(progressView, matchWrap());
-        sessionButton = button("بدء جلسة المراجعة", GREEN);
-        session.addView(sessionButton, matchWrap());
-        sessionButton.setOnClickListener(v -> {
-            if (sessionRunning) pauseSession(true); else resumeSession();
-        });
-        page.addView(session, matchWrap());
-        addSpace(page, 10);
-
-        LinearLayout selected = card();
-        selected.addView(sectionTitle("الاسم المحدد"));
-        candidateInput = edit("", "اكتب اسمًا محددًا أو اختره من القائمة");
-        candidateInput.setSingleLine(true);
-        candidateInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        selected.addView(candidateInput, matchWrap());
-
-        LinearLayout actionRow = horizontalRow();
-        checkButton = button("فحص الاسم المحدد", GREEN);
-        Button copy = button("نسخ الاسم", BLUE);
-        LinearLayout.LayoutParams actionLp = new LinearLayout.LayoutParams(0, dp(52), 1f);
-        actionLp.setMargins(dp(2), dp(2), dp(2), dp(2));
-        actionRow.addView(checkButton, actionLp);
-        actionRow.addView(copy, actionLp);
-        selected.addView(actionRow, matchWrap());
-
-        selectedView = text("لم يتم تحديد اسم بعد.", 14, MUTED, false);
-        selected.addView(selectedView, matchWrap());
-        countsView = text("المتاح: 0  |  المحجوز: 0  |  بانتظار المراجعة: 0", 13, MUTED, false);
-        selected.addView(countsView, matchWrap());
-
-        checkButton.setOnClickListener(v -> checkOneCandidate());
-        copy.setOnClickListener(v -> copyText(candidateInput.getText().toString().trim(), "username"));
-        page.addView(selected, matchWrap());
-        addSpace(page, 10);
-
-        LinearLayout pairing = card();
-        pairing.addView(sectionTitle("تنصيب / كود الربط الشخصي"));
-        pairing.addView(label("ضع رقم واتساب مع مفتاح الدولة"));
-        phoneInput = edit(prefs.getString("phone", ""), "مثال: 9639xxxxxxxx");
-        phoneInput.setSingleLine(true);
-        phoneInput.setInputType(InputType.TYPE_CLASS_PHONE);
-        pairing.addView(phoneInput, matchWrap());
-        pairButton = button("تنصيب وطلب كود الربط", GREEN);
-        pairing.addView(pairButton, matchWrap());
-        codeView = text("كود الربط: ---", 18, Color.YELLOW, true);
-        codeView.setGravity(Gravity.CENTER);
-        codeView.setPadding(0, dp(10), 0, dp(6));
-        pairing.addView(codeView, matchWrap());
-        Button copyCode = button("نسخ الكود وفتح واتساب", BLUE);
-        pairing.addView(copyCode, matchWrap());
-        pairButton.setOnClickListener(v -> requestPairingCode());
-        copyCode.setOnClickListener(v -> copyPairingCode());
-        page.addView(pairing, matchWrap());
-        addSpace(page, 10);
-
-        LinearLayout results = card();
-        results.addView(sectionTitle("قائمة الأسماء والنتائج"));
-        Button export = button("تصدير القائمة TXT", BLUE);
-        results.addView(export, matchWrap());
-        export.setOnClickListener(v -> exportResults());
-        resultList = new LinearLayout(this);
-        resultList.setOrientation(LinearLayout.VERTICAL);
-        results.addView(resultList, matchWrap());
-        page.addView(results, matchWrap());
-        addSpace(page, 12);
-
-        TextView foot = text("USER · الجلسة والنتائج المحلية تخص هذا الجهاز. لا تشارك كود الربط أو بيانات الجلسة مع أي شخص.", 12, MUTED, false);
-        foot.setGravity(Gravity.CENTER);
-        page.addView(foot, matchWrap());
-
-        scroll.addView(page);
-        frame.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         setContentView(frame);
-
-        serverInput.setText("https://user-backend-tzt0.onrender.com");
-        phoneInput.setText(prefs.getString("phone", ""));
-        serverInput.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus) prefs.edit().putString("server", serverInput.getText().toString().trim()).apply();
-        });
+        refreshResults();
+        updateTimerText();
     }
 
     private void generateCandidates() {
@@ -426,44 +368,58 @@ public class MainActivity extends Activity {
     }
 
     private void requestPairingCode() {
-        String phone = phoneInput.getText().toString().replaceAll("[^0-9]", "");
-        String base = serverInput.getText().toString().trim().replaceAll("/+$", "");
-        if (phone.length() < 6) {
-            toast("أدخل رقمًا دوليًا صحيحًا.");
-            return;
-        }
-        if (!isValidServer(base)) {
-            toast("أدخل عنوان سيرفر HTTPS صالحًا. لا تستخدم 127.0.0.1 للتثبيت العام.");
-            return;
-        }
-
-        prefs.edit().putString("phone", phone).putString("server", base).apply();
-        pairButton.setEnabled(false);
-        codeView.setText("جارٍ طلب كود الربط...");
-        network.execute(() -> {
-            String body = httpGet(base + PAIR_PATH + "?phone=" + encode(phone), deviceToken);
-            runOnUiThread(() -> {
+        String phone=phoneInput.getText().toString().replaceAll("[^0-9]","");
+        String base="https://user-backend-tzt0.onrender.com";
+        if(phone.length()<8||phone.length()>15){toast("أدخل رقمًا دوليًا صحيحًا مع مفتاح الدولة.");return;}
+        prefs.edit().putString("phone",phone).putString("server",base).apply();
+        pairButton.setEnabled(false); codeView.setText("جارٍ إنشاء كود الربط...");
+        statusView.setText("نتصل بواتساب ونجهّز الكود، قد يستغرق ذلك عدة ثوانٍ.");
+        network.execute(()->{
+            String body=httpGet(base+PAIR_PATH+"?phone="+encode(phone),deviceToken);
+            runOnUiThread(()->{
                 pairButton.setEnabled(true);
-                if (body == null) {
-                    codeView.setText("تعذر الاتصال. تأكد أن السيرفر منشور ويعمل.");
-                    return;
-                }
-                try {
-                    JSONObject json = new JSONObject(body);
-                    String code = json.optString("code", "").trim();
-                    if (code.isEmpty()) {
-                        codeView.setText(json.optString("error", "السيرفر لم يرجع كود ربط."));
-                    } else {
-                        pairingCode = code;
-                        codeView.setText("كود الربط: " + pairingCode + "\nاضغط «نسخ الكود وفتح واتساب»");
-                        statusView.setText("وصل كود الربط من السيرفر. أكمل الربط من الأجهزة المرتبطة.");
-                    }
-                } catch (Exception e) {
-                    codeView.setText("رد السيرفر غير مفهوم.");
-                }
+                if(body==null){codeView.setText("تعذر الوصول للسيرفر. اضغط إعادة المحاولة.");statusView.setText("فشل الاتصال بالسيرفر.");return;}
+                try{
+                    JSONObject json=new JSONObject(body); String code=json.optString("code","").trim();
+                    if(code.isEmpty()){codeView.setText(json.optString("error","لم يصل كود الربط."));statusView.setText("لم يتم إنشاء الكود.");return;}
+                    pairingCode=code; codeView.setText("كود الربط: "+pairingCode+"\nانسخه وأدخله في واتساب.");
+                    statusView.setText("بانتظار إدخال الكود في واتساب…"); pairingPending=true; pairPollCount=0;
+                    handler.removeCallbacks(pairPollRunnable); handler.postDelayed(pairPollRunnable,2500);
+                }catch(Exception e){codeView.setText("رد السيرفر غير مفهوم.");}
             });
         });
     }
+
+    private final Runnable pairPollRunnable = new Runnable() {
+        @Override public void run() {
+            if(!pairingPending || whatsappConnected) return;
+            if(pairPollCount++>=36){
+                pairingPending=false;
+                if(statusView!=null) statusView.setText("انتهت مهلة الانتظار. إذا أدخلت الكود ولم يتصل، اطلب كودًا جديدًا.");
+                if(codeView!=null) codeView.setText("لم نتأكد من الاتصال بعد. يمكنك إعادة المحاولة.");
+                return;
+            }
+            String phone=prefs.getString("phone","");
+            String url="https://user-backend-tzt0.onrender.com"+STATUS_PATH+"?phone="+encode(phone);
+            network.execute(()->{
+                String body=httpGet(url,deviceToken);
+                runOnUiThread(()->{
+                    if(!pairingPending)return;
+                    try{
+                        if(body!=null && new JSONObject(body).optBoolean("connected",false)){
+                            pairingPending=false; whatsappConnected=true;
+                            prefs.edit().putBoolean("waConnected",true).apply();
+                            toast("تم الاتصال بنجاح.");
+                            buildScreen();
+                            return;
+                        }
+                    }catch(Exception ignored){}
+                    if(statusView!=null) statusView.setText("بانتظار تأكيد واتساب… ("+(pairPollCount*3)+" ثانية)");
+                    handler.postDelayed(pairPollRunnable,3000);
+                });
+            });
+        }
+    };
 
     private void copyPairingCode() {
         if (pairingCode.isEmpty()) {
@@ -531,7 +487,7 @@ public class MainActivity extends Activity {
 
     private void upsertCandidate(String name, String status) {
         for (int i = 0; i < candidates.size(); i++) {
-            Candidate c = candidates.get(i);
+            Candidate c = candidates.get(i);\n            if (showAvailableOnly && !c.status.startsWith("متاح")) continue;
             if (c.name.equals(name)) {
                 c.status = status;
                 selectedIndex = i;
