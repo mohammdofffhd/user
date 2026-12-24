@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private final Random random = new Random();
 
     private SharedPreferences prefs;
+    private String deviceToken;
     private EditText serverInput, phoneInput, candidateInput, amountInput, durationInput, delayInput;
     private TextView codeView, statusView, timerView, progressView, selectedView, countsView;
     private LinearLayout resultList;
@@ -89,6 +90,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        deviceToken = prefs.getString("deviceToken", "");
+        if (deviceToken.isEmpty()) { deviceToken = java.util.UUID.randomUUID().toString(); prefs.edit().putString("deviceToken", deviceToken).apply(); }
         loadState();
         getWindow().setStatusBarColor(BAR_BLUE);
         getWindow().setNavigationBarColor(DARK);
@@ -170,11 +173,8 @@ public class MainActivity extends Activity {
         intro.addView(subTitle, matchWrap());
         addSpace(intro, 10);
 
-        serverInput = edit(prefs.getString("server", ""), "https://عنوان-السيرفر");
-        serverInput.setSingleLine(true);
-        serverInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        intro.addView(label("عنوان السيرفر (HTTPS)"));
-        intro.addView(serverInput, matchWrap());
+        serverInput = edit("https://user-backend-tzt0.onrender.com", "");
+        serverInput.setVisibility(View.GONE);
         page.addView(intro, matchWrap());
         addSpace(page, 10);
 
@@ -314,7 +314,7 @@ public class MainActivity extends Activity {
         frame.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         setContentView(frame);
 
-        serverInput.setText(prefs.getString("server", ""));
+        serverInput.setText("https://user-backend-tzt0.onrender.com");
         phoneInput.setText(prefs.getString("phone", ""));
         serverInput.setOnFocusChangeListener((v, hasFocus) -> {
             if (!hasFocus) prefs.edit().putString("server", serverInput.getText().toString().trim()).apply();
@@ -382,11 +382,6 @@ public class MainActivity extends Activity {
             toast("أدخل عنوان سيرفر HTTPS صالحًا أولًا.");
             return;
         }
-        String apiKey = prefs.getString("apiKey", "").trim();
-        if (apiKey.length() < 32) {
-            toast("أدخل مفتاح API من الإعدادات أولًا.");
-            return;
-        }
         long delay = parseInt(delayInput.getText().toString(), 5, 1, 3600) * 1000L;
         long elapsed = System.currentTimeMillis() - lastCheckAt;
         if (lastCheckAt > 0 && elapsed < delay) {
@@ -403,7 +398,7 @@ public class MainActivity extends Activity {
         statusView.setText("جارٍ طلب نتيجة الاسم المحدد: @" + name);
         final String requestUrl = base + CHECK_PATH + "?phone=" + encode(phone) + "&username=" + encode(name);
         network.execute(() -> {
-            String body = httpGet(requestUrl, apiKey);
+            String body = httpGet(requestUrl, deviceToken);
             runOnUiThread(() -> {
                 checkButton.setEnabled(true);
                 if (body == null) {
@@ -441,17 +436,12 @@ public class MainActivity extends Activity {
             toast("أدخل عنوان سيرفر HTTPS صالحًا. لا تستخدم 127.0.0.1 للتثبيت العام.");
             return;
         }
-        String apiKey = prefs.getString("apiKey", "").trim();
-        if (apiKey.length() < 32) {
-            toast("افتح الإعدادات وأدخل مفتاح API أولًا.");
-            return;
-        }
 
         prefs.edit().putString("phone", phone).putString("server", base).apply();
         pairButton.setEnabled(false);
         codeView.setText("جارٍ طلب كود الربط...");
         network.execute(() -> {
-            String body = httpGet(base + PAIR_PATH + "?phone=" + encode(phone), apiKey);
+            String body = httpGet(base + PAIR_PATH + "?phone=" + encode(phone), deviceToken);
             runOnUiThread(() -> {
                 pairButton.setEnabled(true);
                 if (body == null) {
@@ -604,10 +594,6 @@ public class MainActivity extends Activity {
         delay.setInputType(InputType.TYPE_CLASS_NUMBER);
         EditText duration = edit(durationInput == null ? "30" : durationInput.getText().toString(), "30");
         duration.setInputType(InputType.TYPE_CLASS_NUMBER);
-        EditText apiKey = edit(prefs.getString("apiKey", ""), "مفتاح USER_API_KEY");
-        apiKey.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        box.addView(label("مفتاح API الخاص بالسيرفر (لا تشاركه)"));
-        box.addView(apiKey, matchWrap());
         box.addView(label("الفاصل الأدنى بين الطلبات بالثواني"));
         box.addView(delay, matchWrap());
         box.addView(label("مدة جلسة المراجعة بالدقائق"));
@@ -618,12 +604,6 @@ public class MainActivity extends Activity {
                 .setPositiveButton("حفظ", (dialog, which) -> {
                     if (delayInput != null) delayInput.setText(String.valueOf(parseInt(delay.getText().toString(), 5, 1, 3600)));
                     if (durationInput != null) durationInput.setText(String.valueOf(parseInt(duration.getText().toString(), 30, 1, 1440)));
-                    String enteredKey = apiKey.getText().toString().trim();
-                    if (!enteredKey.isEmpty() && enteredKey.length() < 32) {
-                        toast("مفتاح API يجب أن يكون 32 حرفًا على الأقل.");
-                        return;
-                    }
-                    prefs.edit().putString("apiKey", enteredKey).apply();
                     saveState();
                     toast("تم حفظ الإعدادات.");
                 })
@@ -670,7 +650,7 @@ public class MainActivity extends Activity {
         toast("تم النسخ.");
     }
 
-    private String httpGet(String address, String apiKey) {
+    private String httpGet(String address, String deviceToken) {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(address).openConnection();
@@ -679,7 +659,7 @@ public class MainActivity extends Activity {
             connection.setReadTimeout(14000);
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent", "USER-Android/2.0");
-            connection.setRequestProperty("X-USER-API-KEY", apiKey);
+            connection.setRequestProperty("X-USER-DEVICE-TOKEN", deviceToken);
             int code = connection.getResponseCode();
             InputStream input = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
             if (input == null) return null;
@@ -699,7 +679,7 @@ public class MainActivity extends Activity {
     private boolean isValidServer(String base) {
         try {
             URL url = new URL(base);
-            return "https".equalsIgnoreCase(url.getProtocol()) && url.getHost() != null && !url.getHost().isEmpty();
+            return "https".equalsIgnoreCase(url.getProtocol()) && url.getHost() != null && url.getHost().equalsIgnoreCase("user-backend-tzt0.onrender.com");
         } catch (Exception e) {
             return false;
         }
