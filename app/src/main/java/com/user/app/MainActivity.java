@@ -56,7 +56,12 @@ public class MainActivity extends Activity {
     private static final int MUTED = Color.rgb(185, 198, 209);
     private static final String PREFS = "user_app_state";
     private static final String PAIR_PATH = "/pair";
-    private static final String CHECK_PATH = "/check";\n    private static final String STATUS_PATH = "/status";\n    private boolean whatsappConnected = false;\n    private boolean pairingPending = false;\n    private boolean showAvailableOnly = false;\n    private int pairPollCount = 0;
+    private static final String CHECK_PATH = "/check";
+    private static final String STATUS_PATH = "/status";
+    private boolean whatsappConnected = false;
+    private boolean pairingPending = false;
+    private boolean showAvailableOnly = false;
+    private int pairPollCount = 0;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
@@ -501,7 +506,8 @@ public class MainActivity extends Activity {
 
     private void upsertCandidate(String name, String status) {
         for (int i = 0; i < candidates.size(); i++) {
-            Candidate c = candidates.get(i);\n            if (showAvailableOnly && !c.status.startsWith("متاح")) continue;
+            Candidate c = candidates.get(i);
+            if (showAvailableOnly && !c.status.startsWith("متاح")) continue;\n            if (showAvailableOnly && !c.status.startsWith("متاح")) continue;
             if (c.name.equals(name)) {
                 c.status = status;
                 selectedIndex = i;
