@@ -15,16 +15,19 @@ function withinLimit(map,key,max,windowMs){const now=Date.now(),recent=(map.get(
 function validUsername(n){return typeof n==="string"&&n.length>=3&&n.length<=35&&/^[a-z0-9._]+$/i.test(n)&&/[a-z]/i.test(n)&&!n.startsWith(".")&&!n.endsWith(".")&&!n.includes("..")&&!n.toLowerCase().startsWith("www.")&&!/\.(com|net|org|html?|php|js|pdf)$/i.test(n)&&!/(whatsapp|instagram|facebook|oculus)/i.test(n);}
 function createSession(key,state,saveCreds){
  const sock=makeWASocket({auth:state,printQRInTerminal:false,browser:["USER","Chrome","1.0"],connectTimeoutMs:60000,keepAliveIntervalMs:30000,logger:{level:"silent",child(){return this;},trace(){},debug(){},info(){},warn(){},error(){},fatal(){}}});
- const entry={sock,createdAt:Date.now(),closed:false};
+ const entry={sock,createdAt:Date.now(),closed:false,state:"connecting",lastDisconnectCode:null};
  sock.ev.on("creds.update",saveCreds);
  sock.ev.on("connection.update",u=>{
+  if(u.connection==="connecting") entry.state="connecting";
   if(u.connection==="close"){
    entry.closed=true;
+   entry.state="closed";
    const status=u.lastDisconnect?.error?.output?.statusCode;
+   entry.lastDisconnectCode=status||null;
    console.error("WhatsApp socket closed:",status||"unknown");
    if(status===DisconnectReason.loggedOut)sessions.delete(key);
   }
-  if(u.connection==="open")entry.closed=false;
+  if(u.connection==="open"){entry.closed=false;entry.state="connected";entry.lastDisconnectCode=null;}
  });
  sessions.set(key,entry);
  return entry;
@@ -54,8 +57,9 @@ app.get("/pair",async(req,res)=>{
    await wait(5000);
   }
   if(entry.closed)throw new Error("WhatsApp connection closed before pairing request");
+  if(entry.sock?.user && entry.state==="connected") return res.json({connected:true,state:"connected"});
   const code=await entry.sock.requestPairingCode(phone);
-  return res.json({code:String(code)});
+  return res.json({code:String(code),connected:false,state:entry.state||"connecting"});
  }catch(e){
   console.error("Pair request failed:",e?.output?.statusCode||e?.message||"unknown");
   return res.status(502).json({error:"تعذر إنشاء كود الربط. انتظر 10 ثوانٍ ثم حاول مجددًا."});
@@ -67,8 +71,8 @@ app.get("/status", (req,res)=>{
  if(!token)return res.status(400).json({error:"تعذر تمييز هذا الجهاز."});
  if(phone.length<8||phone.length>15)return res.status(400).json({error:"رقم الهاتف غير صحيح."});
  const entry=sessions.get(sessionKey(phone,token));
- const connected=Boolean(entry?.sock?.user && !entry.closed);
- return res.json({connected,state:connected?"connected":entry?.closed?"closed":entry?"connecting":"waiting"});
+ const connected=Boolean(entry?.sock?.user && !entry.closed && entry.state==="connected");
+ return res.json({connected,state:entry?.state||"waiting",lastDisconnectCode:entry?.lastDisconnectCode||null});
 });
 app.get("/check",async(req,res)=>{
  const phone=cleanPhone(req.query.phone),username=String(req.query.username||"").trim().replace(/^@/,"").toLowerCase(),token=clientToken(req);
