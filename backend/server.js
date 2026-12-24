@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import { useMultiFileAuthState, makeWASocket, DisconnectReason } from "@whiskeysockets/baileys";
 const app=express(); app.disable("x-powered-by"); app.use(express.json({limit:"16kb"})); app.set("trust proxy",1);
 const PORT=Number(process.env.PORT||3000), sessions=new Map(), pairAttempts=new Map(), checkAttempts=new Map(), pairLocks=new Map();
-const authRoot=path.join(os.tmpdir(),"user-wa-sessions");
+const authRoot=process.env.AUTH_DIR||path.join(os.tmpdir(),"user-wa-sessions");
 const cleanPhone=v=>String(v||"").replace(/[^0-9]/g,"");
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function clientToken(req){const v=String(req.get("x-user-device-token")||"");return /^[a-f0-9-]{36}$/i.test(v)?v:"";}
