@@ -367,6 +367,20 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void restoreConnectionState() {
+        String phone=prefs.getString("phone","");
+        if(phone.length()<8)return;
+        network.execute(()->{
+            String body=httpGet("https://user-backend-tzt0.onrender.com"+STATUS_PATH+"?phone="+encode(phone),deviceToken);
+            if(body==null)return;
+            try{
+                if(new JSONObject(body).optBoolean("connected",false)){
+                    runOnUiThread(()->{whatsappConnected=true;pairingPending=false;buildScreen();});
+                }
+            }catch(Exception ignored){}
+        });
+    }
+
     private void requestPairingCode() {
         String phone=phoneInput.getText().toString().replaceAll("[^0-9]","");
         String base="https://user-backend-tzt0.onrender.com";
@@ -426,7 +440,7 @@ public class MainActivity extends Activity {
             toast("اطلب كود الربط أولًا.");
             return;
         }
-        copyText(pairingCode, "pairing-code");
+        copyText(pairingCode.replaceAll("[^A-Za-z0-9]", ""), "pairing-code");
         Intent intent = getPackageManager().getLaunchIntentForPackage("com.whatsapp");
         if (intent == null) intent = getPackageManager().getLaunchIntentForPackage("com.whatsapp.w4b");
         if (intent != null) startActivity(intent);
