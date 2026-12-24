@@ -1,27 +1,35 @@
-# WAHUNT — Android username candidate manager
+# USER — WhatsApp username candidate manager
 
-WAHUNT is an Android utility for generating and organizing WhatsApp username candidates.
+USER is an Android client built from the supplied NewProject3 project and its original moon/raven screen identity. The app label is **USER**.
 
-## Included in this build
-- Candidate generation for lengths 3–35.
-- Patterns: mixed characters, letters only, leading underscore, internal underscore, and internal period.
-- Local queue with saved progress.
-- Pause/resume session timer.
-- Manual status labels: pending, available, and taken.
-- Copy a candidate and export the candidate list as TXT.
-- No account login, pairing code, WhatsApp session, or network probing.
+## Android features in this repository
+- Original Arabic interface identity, blue app bar, moon/raven background, and a new USER app icon.
+- Candidate lists for the original three-, four-, near-three-, near-four-, and five-character categories.
+- Locally saved candidate queue, selected candidate, results, timer, phone, and server URL.
+- Pause and resume of the local review timer.
+- Single-candidate checking: the user chooses one exact username and presses **فحص الاسم المحدد**. The app does not run an endless/random bulk scan.
+- Personal pairing-code request UI.
+- Copy results and export the local list to TXT.
 
-## Important limitation
-WhatsApp's official username guidance describes usernames as unique and says there is no public directory to browse. Availability must be confirmed in the official WhatsApp app by entering the exact candidate in the username settings. WAHUNT does not claim to query WhatsApp or automatically label candidates as available.
+## Backend contract and deployment status
 
-Official rules currently documented by WhatsApp:
-- 3–35 characters.
-- Lowercase letters, digits, underscores, and periods.
-- A username cannot consist only of numbers.
-- Some names may be reserved or restricted.
+The uploaded `NewProject3.zip` contains an Android client only. Its original network contract is:
+- `GET /pair?phone=<international-number>` → JSON such as `{"code":"XXXX-XXXX"}`
+- `GET /check?phone=<international-number>&username=<one-name>` → JSON such as `{"available":true}`
 
-## Build
-A GitHub Actions workflow builds a debug APK on every push to \`main\`.
-Open the repository's **Actions** tab, select **Build Android APK**, and download the \`wahunt-debug-apk\` artifact after a successful run.
+There is **no compatible backend implementation in this repository**. A separate backend must be deployed and configured in the app's HTTPS server field before Pairing or server-backed results can work. The old `127.0.0.1:3000` default was removed because it would point to each installer's own phone, not a shared hosted service.
 
-The APK is a debug build for testing and direct installation. A Play Store release requires a separately signed release build and store review.
+The saved WAHUNT CLI entry point found in the user's files imports missing modules under `src/` (including `src/wa.js` and `src/hunt.js`); those source files were not included in the available project bundle. Therefore this repository does not claim that a Baileys session server is already deployable or running.
+
+Any future backend must authenticate each installer and isolate each user's WhatsApp session and data server-side. The phone number query parameter alone is not authentication and must not be treated as a privacy boundary. Do not publish session credentials or pairing data in logs.
+
+WhatsApp username availability has no public directory. This app intentionally checks only a username explicitly selected by the user, and does not implement bulk enumeration or bypass WhatsApp limits. Verify availability and claim a username through WhatsApp's own app.
+
+## Build APK
+
+GitHub Actions builds a debug APK on pushes to `main`.
+1. Open the repository's **Actions** tab.
+2. Open the latest **Build Android APK** run.
+3. Download the `user-debug-apk` artifact after the run succeeds.
+
+The artifact is a debug build for testing and direct installation, not a Play Store-signed release.
