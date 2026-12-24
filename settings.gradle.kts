@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "WAHUNT"
+rootProject.name = "USER"
 include(":app")
