@@ -71,7 +71,7 @@ async function createSession(key,folder,state,saveCreds,reconnectAttempts=0){
     catch(e){console.error("Could not clear logged-out WhatsApp session:",e?.message||"unknown");}
     return;
    }
-   if([DisconnectReason.forbidden,DisconnectReason.multideviceMismatch,DisconnectReason.connectionReplaced].includes(status)){
+   if([403,411,440].includes(Number(status))){
     entry.state="logged_out";
     sessions.delete(key);
     return;
