@@ -918,7 +918,7 @@ public class MainActivity extends Activity {
         int bottom = color == GREEN ? 0xFF008D58 : (color == RED ? 0xFF9D303A : 0xFF10547C);
         GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
         shape.setCornerRadius(dp(13));
-        shape.setStroke(dp(1), 0x335FFFFFF);
+        shape.setStroke(dp(1), 0x335FFFFF);
         b.setBackground(shape);
         b.setElevation(dp(3));
         b.setPadding(dp(10), dp(5), dp(10), dp(5));
