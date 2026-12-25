@@ -311,7 +311,7 @@ public class MainActivity extends Activity {
             name.append(chars.charAt(random.nextInt(chars.length())));
         }
         if (withSeparator) {
-            int position = random.nextInt(name.length() + 1);
+            int position = 1 + random.nextInt(name.length() - 1);
             name.insert(position, random.nextBoolean() ? '_' : '.');
         }
         return name.toString();
