@@ -142,6 +142,15 @@ public class MainActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView brand = text("USER", 28, GREEN, true);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
+        ImageView avatar = new ImageView(this);
+        avatar.setImageResource(com.user.app.R.drawable.user_icon);
+        avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        avatar.setBackground(makeBackground(0xFF10251D, 0xAA00DC7D, 50));
+        avatar.setClipToOutline(true);
+        avatar.setElevation(dp(5));
+        LinearLayout.LayoutParams avatarLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        avatarLp.setMargins(dp(8), 0, dp(8), 0);
+        header.addView(avatar, avatarLp);
         TextView brandSub = text(whatsappConnected ? "متصل بواتساب ●" : "فاحص أسماء واتساب", 13, whatsappConnected ? GREEN : MUTED, true);
         header.addView(brandSub);
         page.addView(header, matchWrap());
@@ -892,7 +901,8 @@ public class MainActivity extends Activity {
         view.setTextColor(TEXT);
         view.setHintTextColor(MUTED);
         view.setPadding(dp(12), dp(9), dp(12), dp(9));
-        view.setBackground(makeBackground(0xE81A2631, 0x663E5A70, 7));
+        view.setBackground(makeBackground(0xF018252D, 0x554C6878, 13));
+        view.setElevation(dp(1));
         view.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         return view;
     }
@@ -904,7 +914,14 @@ public class MainActivity extends Activity {
         b.setTextColor(Color.WHITE);
         b.setTextSize(14);
         b.setMinHeight(dp(48));
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));
+        int top = color == GREEN ? 0xFF00C875 : (color == RED ? 0xFFD34D58 : 0xFF176F9E);
+        int bottom = color == GREEN ? 0xFF008D58 : (color == RED ? 0xFF9D303A : 0xFF10547C);
+        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
+        shape.setCornerRadius(dp(13));
+        shape.setStroke(dp(1), 0x335FFFFFF);
+        b.setBackground(shape);
+        b.setElevation(dp(3));
+        b.setPadding(dp(10), dp(5), dp(10), dp(5));
         return b;
     }
 
@@ -918,8 +935,13 @@ public class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(12), dp(12), dp(12), dp(12));
-        box.setBackground(makeBackground(PANEL, 0x555F8094, 10));
+        box.setPadding(dp(16), dp(15), dp(16), dp(15));
+        GradientDrawable panel = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xF018252B, 0xF00D171D});
+        panel.setCornerRadius(dp(18));
+        panel.setStroke(dp(1), 0x334F7880);
+        box.setBackground(panel);
+        box.setElevation(dp(4));
         return box;
     }
 
