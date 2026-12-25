@@ -214,7 +214,7 @@ public class MainActivity extends Activity {
 
             LinearLayout typesCard = card();
             typesCard.addView(sectionTitle("توليد قائمة المرشّحات"));
-            String[] typeLabels = {"شبه ثلاثي", "شبه رباعي", "رباعي", "خماسي", "سداسي"};
+            String[] typeLabels = {"ثلاثي", "شبه ثلاثي", "رباعي", "شبه رباعي", "خماسي"};
             LinearLayout typeRow = horizontalRow();
             for (int i=0;i<typeLabels.length;i++) {
                 final int ix=i;
@@ -271,21 +271,21 @@ public class MainActivity extends Activity {
 
     private void generateCandidates() {
         int count = parseInt(amountInput.getText().toString(), 100, 1, 500);
-        int min, max;
+        int lettersCount;
+        boolean withSeparator;
         switch (selectedType) {
-            case 0: min = 3; max = 3; break;
-            case 1: min = 3; max = 4; break;
-            case 2: min = 4; max = 4; break;
-            case 3: min = 4; max = 5; break;
-            default: min = 5; max = 5; break;
+            case 0: lettersCount = 3; withSeparator = false; break; // ثلاثي
+            case 1: lettersCount = 3; withSeparator = true; break;  // شبه ثلاثي
+            case 2: lettersCount = 4; withSeparator = false; break; // رباعي
+            case 3: lettersCount = 4; withSeparator = true; break;  // شبه رباعي
+            default: lettersCount = 5; withSeparator = false; break; // خماسي
         }
 
         LinkedHashSet<String> names = new LinkedHashSet<>();
         int attempts = 0;
-        while (names.size() < count && attempts < count * 100) {
+        while (names.size() < count && attempts < count * 200) {
             attempts++;
-            int length = min == max ? min : (random.nextBoolean() ? min : max);
-            names.add(makeCandidate(length));
+            names.add(makeCandidate(lettersCount, withSeparator));
         }
 
         candidates.clear();
@@ -300,15 +300,15 @@ public class MainActivity extends Activity {
         updateTimerText();
     }
 
-    private String makeCandidate(int length) {
-        String letters = "abcdefghijklmnopqrstuvwxyz";
-        String chars = letters + "0123456789";
+    private String makeCandidate(int lettersCount, boolean withSeparator) {
+        String chars = "abcdefghijklmnopqrstuvwxyz0123456789";
         StringBuilder name = new StringBuilder();
-        name.append(letters.charAt(random.nextInt(letters.length())));
-        for (int i = 1; i < length; i++) name.append(chars.charAt(random.nextInt(chars.length())));
-        if (length >= 4 && random.nextInt(5) == 0) {
-            int position = 1 + random.nextInt(length - 1);
-            name.setCharAt(position, random.nextBoolean() ? '_' : '.');
+        for (int i = 0; i < lettersCount; i++) {
+            name.append(chars.charAt(random.nextInt(chars.length())));
+        }
+        if (withSeparator) {
+            int position = random.nextInt(name.length() + 1);
+            name.insert(position, random.nextBoolean() ? '_' : '.');
         }
         return name.toString();
     }
