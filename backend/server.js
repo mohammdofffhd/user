@@ -3,12 +3,14 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
-import { useMultiFileAuthState, makeWASocket, DisconnectReason } from "@whiskeysockets/baileys";
+import { useMultiFileAuthState, makeWASocket, DisconnectReason, fetchLatestBaileysVersion, Browsers } from "@whiskeysockets/baileys";
+import pino from "pino";
 const app=express(); app.disable("x-powered-by"); app.use(express.json({limit:"16kb"})); app.set("trust proxy",1);
 const PORT=Number(process.env.PORT||3000), sessions=new Map(), pairAttempts=new Map(), checkAttempts=new Map(), pairLocks=new Map();
 const authRoot=process.env.AUTH_DIR||path.join(os.tmpdir(),"user-wa-sessions");
 const cleanPhone=v=>String(v||"").replace(/[^0-9]/g,"");
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const logger=pino({level:"silent"});
 function clientToken(req){const v=String(req.get("x-user-device-token")||"");return /^[a-f0-9-]{36}$/i.test(v)?v:"";}
 function sessionKey(phone,token){return phone+":"+createHash("sha256").update(token).digest("hex");}
 function withinLimit(map,key,max,windowMs){const now=Date.now(),recent=(map.get(key)||[]).filter(t=>now-t<windowMs);if(recent.length>=max){map.set(key,recent);return false;}recent.push(now);map.set(key,recent);return true;}
@@ -23,13 +25,15 @@ function scheduleReconnect(key,entry,folder){
   try{
    const {state,saveCreds}=await useMultiFileAuthState(folder);
    if(sessions.get(key)!==entry)return;
-   const next=createSession(key,folder,state,saveCreds);
+   const next=await createSession(key,folder,state,saveCreds);
    next.reconnectAttempts=attempt;
   }catch(e){entry.reconnecting=false;entry.state="reconnecting";scheduleReconnect(key,entry,folder);}
  },Math.min(15000,1000*Math.pow(2,Math.min(attempt-1,4))));
 }
-function createSession(key,folder,state,saveCreds){
- const sock=makeWASocket({auth:state,printQRInTerminal:false,browser:["USER","Chrome","1.0"],connectTimeoutMs:60000,keepAliveIntervalMs:25000,defaultQueryTimeoutMs:60000,logger:{level:"silent",child(){return this;},trace(){},debug(){},info(){},warn(){},error(){},fatal(){}}});
+async function createSession(key,folder,state,saveCreds){
+ let version;
+ try{({version}=await fetchLatestBaileysVersion());}catch(e){console.warn("Latest WhatsApp version lookup failed; using Baileys default:",e?.message||"unknown");}
+ const sock=makeWASocket({version,auth:state,printQRInTerminal:false,browser:Browsers.ubuntu("Chrome"),syncFullHistory:false,markOnlineOnConnect:false,generateHighQualityLinkPreview:false,connectTimeoutMs:60000,keepAliveIntervalMs:25000,defaultQueryTimeoutMs:60000,logger});
  const entry={sock,folder,createdAt:Date.now(),closed:false,state:"connecting",lastDisconnectCode:null,reconnectAttempts:0,reconnecting:false,reconnectTimer:null};
  sessions.set(key,entry);
  sock.ev.on("creds.update",saveCreds);
@@ -69,10 +73,10 @@ app.get("/pair",async(req,res)=>{
   let entry=sessions.get(key);
   if(!entry){
    const {state,saveCreds}=await useMultiFileAuthState(folder);
-   entry=createSession(key,folder,state,saveCreds);
+   entry=await createSession(key,folder,state,saveCreds);
   }
   if(entry.state==="failed"||entry.state==="logged_out")throw new Error("Session requires fresh pairing");
-  await wait(3500);
+  await wait(1200);
   if(entry.sock?.user&&entry.state==="connected")return res.json({connected:true,state:"connected"});
   if(entry.state==="reconnecting"||entry.closed)return res.json({connected:false,state:"reconnecting"});
   if(entry.sock?.user && entry.state==="connected") return res.json({connected:true,state:"connected"});
