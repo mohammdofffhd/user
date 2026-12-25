@@ -13,25 +13,46 @@ function clientToken(req){const v=String(req.get("x-user-device-token")||"");ret
 function sessionKey(phone,token){return phone+":"+createHash("sha256").update(token).digest("hex");}
 function withinLimit(map,key,max,windowMs){const now=Date.now(),recent=(map.get(key)||[]).filter(t=>now-t<windowMs);if(recent.length>=max){map.set(key,recent);return false;}recent.push(now);map.set(key,recent);return true;}
 function validUsername(n){return typeof n==="string"&&n.length>=3&&n.length<=35&&/^[a-z0-9._]+$/i.test(n)&&/[a-z]/i.test(n)&&!n.startsWith(".")&&!n.endsWith(".")&&!n.includes("..")&&!n.toLowerCase().startsWith("www.")&&!/\.(com|net|org|html?|php|js|pdf)$/i.test(n)&&!/(whatsapp|instagram|facebook|oculus)/i.test(n);}
-function createSession(key,state,saveCreds){
- const sock=makeWASocket({auth:state,printQRInTerminal:false,browser:["USER","Chrome","1.0"],connectTimeoutMs:60000,keepAliveIntervalMs:30000,logger:{level:"silent",child(){return this;},trace(){},debug(){},info(){},warn(){},error(){},fatal(){}}});
- const entry={sock,createdAt:Date.now(),closed:false,state:"connecting",lastDisconnectCode:null};
+function scheduleReconnect(key,entry,folder){
+ if(entry.reconnectTimer||entry.reconnecting||entry.state==="logged_out")return;
+ if(entry.reconnectAttempts>=8){entry.state="failed";entry.closed=true;return;}
+ entry.reconnecting=true;entry.state="reconnecting";
+ const attempt=++entry.reconnectAttempts;
+ entry.reconnectTimer=setTimeout(async()=>{
+  entry.reconnectTimer=null;
+  try{
+   const {state,saveCreds}=await useMultiFileAuthState(folder);
+   if(sessions.get(key)!==entry)return;
+   const next=createSession(key,folder,state,saveCreds);
+   next.reconnectAttempts=attempt;
+  }catch(e){entry.reconnecting=false;entry.state="reconnecting";scheduleReconnect(key,entry,folder);}
+ },Math.min(15000,1000*Math.pow(2,Math.min(attempt-1,4))));
+}
+function createSession(key,folder,state,saveCreds){
+ const sock=makeWASocket({auth:state,printQRInTerminal:false,browser:["USER","Chrome","1.0"],connectTimeoutMs:60000,keepAliveIntervalMs:25000,defaultQueryTimeoutMs:60000,logger:{level:"silent",child(){return this;},trace(){},debug(){},info(){},warn(){},error(){},fatal(){}}});
+ const entry={sock,folder,createdAt:Date.now(),closed:false,state:"connecting",lastDisconnectCode:null,reconnectAttempts:0,reconnecting:false,reconnectTimer:null};
+ sessions.set(key,entry);
  sock.ev.on("creds.update",saveCreds);
  sock.ev.on("connection.update",u=>{
-  if(u.connection==="connecting") entry.state="connecting";
+  if(sessions.get(key)!==entry)return;
+  if(u.connection==="connecting"){entry.closed=false;entry.state="connecting";entry.reconnecting=false;}
   if(u.connection==="close"){
    entry.closed=true;
-   entry.state="closed";
    const status=u.lastDisconnect?.error?.output?.statusCode;
    entry.lastDisconnectCode=status||null;
+   if(status===DisconnectReason.loggedOut){entry.state="logged_out";sessions.delete(key);return;}
+   entry.state="reconnecting";entry.reconnecting=false;
    console.error("WhatsApp socket closed:",status||"unknown");
-   if(status===DisconnectReason.loggedOut)sessions.delete(key);
+   scheduleReconnect(key,entry,folder);
   }
-  if(u.connection==="open"){entry.closed=false;entry.state="connected";entry.lastDisconnectCode=null;}
+  if(u.connection==="open"){
+   entry.closed=false;entry.state="connected";entry.lastDisconnectCode=null;entry.reconnectAttempts=0;entry.reconnecting=false;
+   if(entry.reconnectTimer){clearTimeout(entry.reconnectTimer);entry.reconnectTimer=null;}
+  }
  });
- sessions.set(key,entry);
  return entry;
 }
+
 app.get("/health",(_req,res)=>res.json({ok:true,service:"USER backend",usernameCheck:true}));
 app.get("/pair",async(req,res)=>{
  const phone=cleanPhone(req.query.phone),token=clientToken(req);
@@ -46,17 +67,14 @@ app.get("/pair",async(req,res)=>{
   const folder=path.join(authRoot,createHash("sha256").update(key).digest("hex"));
   await fs.mkdir(folder,{recursive:true});
   let entry=sessions.get(key);
-  if(!entry||entry.closed){
+  if(!entry){
    const {state,saveCreds}=await useMultiFileAuthState(folder);
-   entry=createSession(key,state,saveCreds);
+   entry=createSession(key,folder,state,saveCreds);
   }
-  await wait(5000);
-  if(entry.closed){
-   const {state,saveCreds}=await useMultiFileAuthState(folder);
-   entry=createSession(key,state,saveCreds);
-   await wait(5000);
-  }
-  if(entry.closed)throw new Error("WhatsApp connection closed before pairing request");
+  if(entry.state==="failed"||entry.state==="logged_out")throw new Error("Session requires fresh pairing");
+  await wait(3500);
+  if(entry.sock?.user&&entry.state==="connected")return res.json({connected:true,state:"connected"});
+  if(entry.state==="reconnecting"||entry.closed)return res.json({connected:false,state:"reconnecting"});
   if(entry.sock?.user && entry.state==="connected") return res.json({connected:true,state:"connected"});
   const code=await entry.sock.requestPairingCode(phone);
   return res.json({code:String(code),connected:false,state:entry.state||"connecting"});
@@ -72,7 +90,7 @@ app.get("/status", (req,res)=>{
  if(phone.length<8||phone.length>15)return res.status(400).json({error:"رقم الهاتف غير صحيح."});
  const entry=sessions.get(sessionKey(phone,token));
  const connected=Boolean(entry?.sock?.user && !entry.closed && entry.state==="connected");
- return res.json({connected,state:entry?.state||"waiting",lastDisconnectCode:entry?.lastDisconnectCode||null});
+ return res.json({connected,state:entry?.state||"waiting",lastDisconnectCode:entry?.lastDisconnectCode||null,reconnectAttempts:entry?.reconnectAttempts||0});
 });
 app.get("/check",async(req,res)=>{
  const phone=cleanPhone(req.query.phone),username=String(req.query.username||"").trim().replace(/^@/,"").toLowerCase(),token=clientToken(req);
