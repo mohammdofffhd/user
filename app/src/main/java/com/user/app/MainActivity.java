@@ -221,7 +221,11 @@ public class MainActivity extends Activity {
                 Button b=smallButton(typeLabels[i], i==selectedType?GREEN:BLUE);
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(44),1f);
                 lp.setMargins(dp(2),0,dp(2),0); typeRow.addView(b,lp);
-                b.setOnClickListener(v->{selectedType=ix; for(int j=0;j<typeRow.getChildCount();j++) ((Button)typeRow.getChildAt(j)).setBackgroundTintList(android.content.res.ColorStateList.valueOf(j==selectedType?GREEN:BLUE));});
+                b.setOnClickListener(v->{
+                    selectedType=ix;
+                    for(int j=0;j<typeRow.getChildCount();j++) ((Button)typeRow.getChildAt(j)).setBackgroundTintList(android.content.res.ColorStateList.valueOf(j==selectedType?GREEN:BLUE));
+                    saveState();
+                });
             }
             typesCard.addView(typeRow,matchWrap());
             typesCard.addView(label("عدد الأسماء (1–500)"));
@@ -301,7 +305,7 @@ public class MainActivity extends Activity {
     }
 
     private String makeCandidate(int lettersCount, boolean withSeparator) {
-        String chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+        String chars = "abcdefghijklmnopqrstuvwxyz";
         StringBuilder name = new StringBuilder();
         for (int i = 0; i < lettersCount; i++) {
             name.append(chars.charAt(random.nextInt(chars.length())));
@@ -323,7 +327,11 @@ public class MainActivity extends Activity {
             return;
         }
         if (!isValidUsername(name)) {
-            toast("صيغة الاسم غير صحيحة. استخدم 3–35 حرفًا/رقمًا أو _ أو .");
+            toast("صيغة الاسم غير صحيحة. استخدم الحروف الإنجليزية مع النقطة أو الشرطة السفلية عند الحاجة.");
+            return;
+        }
+        if (!matchesSelectedType(name)) {
+            toast("الاسم لا يطابق النوع المحدد: " + new String[]{"ثلاثي","شبه ثلاثي","رباعي","شبه رباعي","خماسي"}[selectedType] + ". اختر اسمًا من نفس الفئة.");
             return;
         }
         if (!isValidServer(base)) {
@@ -673,6 +681,27 @@ public class MainActivity extends Activity {
             return "https".equalsIgnoreCase(url.getProtocol()) && url.getHost() != null && url.getHost().equalsIgnoreCase("user-backend-tzt0.onrender.com");
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    private boolean matchesSelectedType(String name) {
+        if (name == null) return false;
+        String value = name.toLowerCase(Locale.ROOT);
+        int separators = 0;
+        int letters = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '.' || c == '_') separators++;
+            else if (c >= 'a' && c <= 'z') letters++;
+            else return false;
+        }
+        switch (selectedType) {
+            case 0: return letters == 3 && separators == 0;
+            case 1: return letters == 3 && separators == 1 && value.length() == 4;
+            case 2: return letters == 4 && separators == 0;
+            case 3: return letters == 4 && separators == 1 && value.length() == 5;
+            case 4: return letters == 5 && separators == 0;
+            default: return false;
         }
     }
 
