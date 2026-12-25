@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private String deviceToken;
-    private EditText serverInput, phoneInput, candidateInput, amountInput, durationInput, delayInput, autoCountInput, baseNameInput;
+    private EditText serverInput, phoneInput, candidateInput, amountInput, durationInput, delayInput, autoCountInput, baseNameInput, relatedCountInput;
     private TextView codeView, statusView, timerView, progressView, selectedView, countsView;
     private LinearLayout resultList;
     private Button pairButton, checkButton, sessionButton;
@@ -242,21 +242,38 @@ public class MainActivity extends Activity {
                 });
             }
             typesCard.addView(typeRow,matchWrap());
-            typesCard.addView(label("اسم قريب منه (اختياري) مثل razan"));
-            baseNameInput=edit("","razan"); baseNameInput.setSingleLine(true);
-            typesCard.addView(baseNameInput,matchWrap());
-            typesCard.addView(label("عدد الأسماء (1–3000)"));
-            amountInput=edit(String.valueOf(prefs.getInt("generateCount",100)),"100"); amountInput.setInputType(InputType.TYPE_CLASS_NUMBER);
-            typesCard.addView(amountInput,matchWrap());
-            Button generate=button("توليد قائمة الأسماء",GREEN);
-            typesCard.addView(generate,matchWrap()); generate.setOnClickListener(v->generateCandidates());
             page.addView(typesCard,matchWrap()); addSpace(page,12);
+
+            LinearLayout relatedCard = card();
+            relatedCard.addView(sectionTitle("توليد أسماء قريبة من اسم معين"));
+            relatedCard.addView(label("اكتب الاسم الأساسي مثل razan"));
+            baseNameInput=edit("","razan"); baseNameInput.setSingleLine(true);
+            relatedCard.addView(baseNameInput,matchWrap());
+            relatedCard.addView(label("عدد الاقتراحات (1–3000)"));
+            relatedCountInput=edit(String.valueOf(prefs.getInt("relatedCount",100)),"100");
+            relatedCountInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+            relatedCard.addView(relatedCountInput,matchWrap());
+            Button relatedGenerate=button("توليد الأسماء القريبة",GREEN);
+            relatedCard.addView(relatedGenerate,matchWrap());
+            relatedGenerate.setOnClickListener(v->generateCandidates(relatedCountInput, true));
+            page.addView(relatedCard,matchWrap()); addSpace(page,12);
+
+            LinearLayout randomCard = card();
+            randomCard.addView(sectionTitle("توليد أسماء حسب النوع"));
+            randomCard.addView(label("عدد الأسماء (1–3000)"));
+            amountInput=edit(String.valueOf(prefs.getInt("generateCount",100)),"100");
+            amountInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+            randomCard.addView(amountInput,matchWrap());
+            Button generate=button("توليد قائمة الأسماء",GREEN);
+            randomCard.addView(generate,matchWrap());
+            generate.setOnClickListener(v->generateCandidates(amountInput, false));
+            page.addView(randomCard,matchWrap()); addSpace(page,12);
 
             LinearLayout session=card();
             session.addView(sectionTitle("جلسة المراجعة"));
             session.addView(label("مدة الجلسة بالدقائق"));
             durationInput=edit(String.valueOf(prefs.getInt("duration",30)),"30"); durationInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(durationInput,matchWrap());
-            session.addView(label("عدد الأسماء التي سيفحصها من الدفعة الجديدة (1–3000)"));
+            session.addView(label("عدد الأسماء في الجلسة (1–3000)"));
             autoCountInput=edit(String.valueOf(prefs.getInt("autoCount",3)),"3"); autoCountInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(autoCountInput,matchWrap());
             session.addView(label("الفاصل بين الفحوصات بالثواني (5–3600)"));
             delayInput=edit(String.valueOf(parseInt(String.valueOf(prefs.getInt("delay",5)),5,5,3600)),"5"); delayInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(delayInput,matchWrap());
@@ -292,9 +309,12 @@ public class MainActivity extends Activity {
         updateTimerText();
     }
 
-    private void generateCandidates() {
-        int count = parseInt(amountInput.getText().toString(), 100, 1, 3000);
-        String baseName = baseNameInput == null ? "" : baseNameInput.getText().toString().trim().toLowerCase(Locale.ROOT).replaceFirst("^@", "");
+    private void generateCandidates(EditText countField, boolean related) {
+        int count = parseInt(countField.getText().toString(), 100, 1, 3000);
+        String baseName = related && baseNameInput != null ? baseNameInput.getText().toString().trim().toLowerCase(Locale.ROOT).replaceFirst("^@", "") : "";
+        if (related && baseName.isEmpty()) { toast("اكتب الاسم الأساسي أولًا."); return; }
+        if (related) prefs.edit().putInt("relatedCount", count).apply();
+        else prefs.edit().putInt("generateCount", count).apply();
         int lettersCount;
         boolean withSeparator;
         switch (selectedType) {
@@ -312,7 +332,7 @@ public class MainActivity extends Activity {
         int maxAttempts = Math.max(1000, count * 500);
         while (names.size() < count && attempts < maxAttempts) {
             attempts++;
-            String freshName = baseName.isEmpty() ? makeCandidate(lettersCount, withSeparator) : makeRelatedCandidate(baseName, attempts, selectedType);
+            String freshName = related ? makeRelatedCandidate(baseName, attempts, selectedType) : makeCandidate(lettersCount, withSeparator);
             if (isValidUsername(freshName) && !usedNames.contains(freshName.toLowerCase(Locale.ROOT))) names.add(freshName);
         }
 
@@ -326,7 +346,6 @@ public class MainActivity extends Activity {
         saveState();
         refreshResults();
         updateTimerText();
-        startBatchCheck();
     }
 
     private String makeRelatedCandidate(String base, int attempt, int type) {
@@ -617,7 +636,7 @@ public class MainActivity extends Activity {
         sessionRunning = true;
         sessionButton.setText("إيقاف الفحص مؤقتًا");
         statusView.setText("بدأت المراجعة التلقائية للأسماء بالتتابع.");
-        startBatchCheck();
+        statusView.setText("بدأ مؤقت الجلسة. اختر اسمًا من القائمة لفحصه يدويًا.");
         timerRunnable = new Runnable() {
             @Override public void run() {
                 if (!sessionRunning) return;
@@ -867,6 +886,7 @@ public class MainActivity extends Activity {
                 .putInt("selectedIndex", selectedIndex)
                 .putLong("remainingMs", remainingMs)
                 .putInt("generateCount", amountInput == null ? prefs.getInt("generateCount", 100) : parseInt(amountInput.getText().toString(), 100, 1, 3000))
+                .putInt("relatedCount", relatedCountInput == null ? prefs.getInt("relatedCount", 100) : parseInt(relatedCountInput.getText().toString(), 100, 1, 3000))
                 .putInt("duration", durationInput == null ? 30 : parseInt(durationInput.getText().toString(), 30, 1, 1440))
                 .putInt("delay", delayInput == null ? 5 : parseInt(delayInput.getText().toString(), 5, 5, 3600))
                 .putInt("autoCount", autoCountInput == null ? prefs.getInt("autoCount", 3) : parseInt(autoCountInput.getText().toString(), 3, 1, 3000))
