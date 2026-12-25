@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
-import { useMultiFileAuthState, makeWASocket, DisconnectReason, fetchLatestBaileysVersion, Browsers } from "@whiskeysockets/baileys";
+import { useMultiFileAuthState, makeWASocket, DisconnectReason, fetchLatestBaileysVersion, Browsers, getBinaryNodeChild, getBinaryNodeChildren, jidDecode, S_WHATSAPP_NET } from "@whiskeysockets/baileys";
 import pino from "pino";
 const app=express(); app.disable("x-powered-by"); app.use(express.json({limit:"16kb"})); app.set("trust proxy",1);
 const PORT=Number(process.env.PORT||3000), sessions=new Map(), pairAttempts=new Map(), checkAttempts=new Map(), pairLocks=new Map();
@@ -106,13 +106,33 @@ app.get("/check",async(req,res)=>{
  const entry=sessions.get(key);
  if(!entry||!entry.sock?.user)return res.status(409).json({error:"اربط حساب واتساب أولًا، وتأكد أن الجهاز ظهر ضمن الأجهزة المرتبطة."});
  try{
-  const result=await entry.sock.checkUsernameAvailability(username);
-  return res.json({username,available:Boolean(result?.available),suggestions:Array.isArray(result?.suggestions)?result.suggestions.slice(0,5):[],checkedBy:"WhatsApp"});
+  // Same low-level USync username query used by the supplied WAHUNT source.
+  const iq={tag:"iq",attrs:{to:S_WHATSAPP_NET,type:"get",xmlns:"usync"},content:[{tag:"usync",attrs:{context:"interactive",mode:"query",sid:entry.sock.generateMessageTag(),last:"true",index:"0"},content:[{tag:"query",attrs:{},content:[{tag:"username",attrs:{}}]},{tag:"list",attrs:{},content:[{tag:"user",attrs:{username},content:[]}]}]}]};
+  const result=await entry.sock.query(iq);
+  if(!result)return res.status(502).json({error:"واتساب لم يرجع نتيجة للفحص."});
+  if(result.attrs?.type==="error"){
+   const err=getBinaryNodeChild(result,"error"),code=Number(err?.attrs?.code||0);
+   if(code===429||code===503)return res.status(429).json({error:"واتساب قيّد طلبات الفحص مؤقتًا. انتظر قليلًا ثم حاول."});
+   return res.status(502).json({error:"رفض واتساب طلب الفحص.",status:"error",code});
+  }
+  const usync=getBinaryNodeChild(result,"usync"),list=usync?getBinaryNodeChild(usync,"list"):null,users=list?getBinaryNodeChildren(list,"user"):[];
+  if(!users.length)return res.json({username,available:true,status:"available",suggestions:[],checkedBy:"WhatsApp USync"});
+  const user=users[0],err=getBinaryNodeChild(user,"error");
+  if(err){
+   const code=Number(err.attrs?.code||0);
+   if(code===404)return res.json({username,available:true,status:"available",suggestions:[],checkedBy:"WhatsApp USync"});
+   if(code===429||code===503)return res.status(429).json({error:"واتساب قيّد طلبات الفحص مؤقتًا. انتظر قليلًا ثم حاول."});
+   return res.json({username,available:false,status:"invalid",suggestions:[],checkedBy:"WhatsApp USync",note:"الاسم غير صالح أو غير مسموح به."});
+  }
+  if(user.attrs?.jid)return res.json({username,available:false,status:"taken",suggestions:[],checkedBy:"WhatsApp USync",note:"الاسم محجوز."});
+  const usernameNode=getBinaryNodeChild(user,"username");
+  if(usernameNode&&typeof usernameNode.content==="string"&&usernameNode.content)return res.json({username,available:false,status:"taken",suggestions:[],checkedBy:"WhatsApp USync",note:"الاسم محجوز."});
+  return res.json({username,available:true,status:"available",suggestions:[],checkedBy:"WhatsApp USync"});
  }catch(e){
-  const code=e?.output?.statusCode||e?.data?.statusCode;
-  if(code===40601)return res.json({username,available:false,suggestions:[],checkedBy:"WhatsApp",note:"الاسم مستخدم أو غير مسموح به."});
-  console.error("Username check failed:",code||e?.message||"unknown");
-  return res.status(502).json({error:"تعذر تأكيد النتيجة من واتساب. قد لا تكون ميزة الأسماء مفعّلة لهذا الحساب أو المنطقة."});
+  const code=e?.output?.statusCode||e?.data?.code||e?.data?.statusCode;
+  if(code===429||code===503||/rate|flood|too many/i.test(e?.message||""))return res.status(429).json({error:"واتساب قيّد طلبات الفحص مؤقتًا. انتظر قليلًا ثم حاول."});
+  console.error("Username USync check failed:",code||e?.message||"unknown");
+  return res.status(502).json({error:"تعذر إكمال فحص الاسم من واتساب. تأكد أن الحساب مرتبط بالإنترنت ثم أعد المحاولة."});
  }
 });
 app.listen(PORT,"0.0.0.0",()=>console.log(`USER backend listening on ${PORT}`));
