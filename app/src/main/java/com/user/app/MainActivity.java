@@ -238,9 +238,9 @@ public class MainActivity extends Activity {
             LinearLayout session=card();
             session.addView(sectionTitle("جلسة المراجعة"));
             session.addView(label("مدة الجلسة بالدقائق"));
-            durationInput=edit("30","30"); durationInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(durationInput,matchWrap());
+            durationInput=edit(String.valueOf(prefs.getInt("duration",30)),"30"); durationInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(durationInput,matchWrap());
             session.addView(label("الفاصل بين الفحوصات (الثواني) — الحد الأدنى 300 ثانية"));
-            delayInput=edit("300","300"); delayInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(delayInput,matchWrap());
+            delayInput=edit(String.valueOf(Math.max(300,prefs.getInt("delay",300))),"300"); delayInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(delayInput,matchWrap());
             timerView=text("الوقت المتبقي: --:--",22,TEXT,true); session.addView(timerView,matchWrap());
             sessionButton=button("بدء جلسة المراجعة",GREEN); session.addView(sessionButton,matchWrap());
             sessionButton.setOnClickListener(v->{if(sessionRunning)pauseSession(true);else resumeSession();});
@@ -368,6 +368,10 @@ public class MainActivity extends Activity {
                         return;
                     }
                     String status = json.optString("status", "");
+                    if ("invalid".equalsIgnoreCase(status) || "error".equalsIgnoreCase(status)) {
+                        statusView.setText("لم نحصل على نتيجة مؤكدة: " + json.optString("note", "الاسم غير صالح أو تعذر فحصه."));
+                        return;
+                    }
                     boolean available = json.optBoolean("available", "available".equalsIgnoreCase(status));
                     String result = available ? "متاح حسب رد السيرفر" : "غير متاح حسب رد السيرفر";
                     upsertCandidate(name, result);
