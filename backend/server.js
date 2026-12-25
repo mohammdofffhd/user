@@ -17,24 +17,32 @@ function withinLimit(map,key,max,windowMs){const now=Date.now(),recent=(map.get(
 function validUsername(n){return typeof n==="string"&&n.length>=3&&n.length<=35&&/^[a-z0-9._]+$/i.test(n)&&/[a-z]/i.test(n)&&!n.startsWith(".")&&!n.endsWith(".")&&!n.includes("..")&&!n.toLowerCase().startsWith("www.")&&!/\.(com|net|org|html?|php|js|pdf)$/i.test(n)&&!/(whatsapp|instagram|facebook|oculus)/i.test(n);}
 function scheduleReconnect(key,entry,folder){
  if(entry.reconnectTimer||entry.reconnecting||entry.state==="logged_out")return;
- if(entry.reconnectAttempts>=8){entry.state="failed";entry.closed=true;return;}
- entry.reconnecting=true;entry.state="reconnecting";
- const attempt=++entry.reconnectAttempts;
+ entry.reconnecting=true;
+ entry.closed=true;
+ entry.state="reconnecting";
+ const attempt=(entry.reconnectAttempts||0)+1;
+ entry.reconnectAttempts=attempt;
+ // Keep retrying with capped backoff; a temporary WhatsApp 515 must not permanently kill the session.
+ const delay=Math.min(60000,2000*Math.pow(2,Math.min(attempt-1,5)));
  entry.reconnectTimer=setTimeout(async()=>{
   entry.reconnectTimer=null;
   try{
+   if(sessions.get(key)!==entry)return;
    const {state,saveCreds}=await useMultiFileAuthState(folder);
    if(sessions.get(key)!==entry)return;
-   const next=await createSession(key,folder,state,saveCreds);
-   next.reconnectAttempts=attempt;
-  }catch(e){entry.reconnecting=false;entry.state="reconnecting";scheduleReconnect(key,entry,folder);}
- },Math.min(15000,1000*Math.pow(2,Math.min(attempt-1,4))));
+   await createSession(key,folder,state,saveCreds,attempt);
+  }catch(e){
+   console.error("WhatsApp reconnect attempt failed:",e?.message||"unknown");
+   entry.reconnecting=false;
+   if(sessions.get(key)===entry)scheduleReconnect(key,entry,folder);
+  }
+ },delay);
 }
-async function createSession(key,folder,state,saveCreds){
- let version;
- try{({version}=await fetchLatestBaileysVersion());}catch(e){console.warn("Latest WhatsApp version lookup failed; using Baileys default:",e?.message||"unknown");}
- const sock=makeWASocket({version,auth:state,printQRInTerminal:false,browser:Browsers.ubuntu("Chrome"),syncFullHistory:false,markOnlineOnConnect:false,generateHighQualityLinkPreview:false,connectTimeoutMs:60000,keepAliveIntervalMs:25000,defaultQueryTimeoutMs:60000,logger});
- const entry={sock,folder,createdAt:Date.now(),closed:false,state:"connecting",lastDisconnectCode:null,reconnectAttempts:0,reconnecting:false,reconnectTimer:null};
+async function createSession(key,folder,state,saveCreds,reconnectAttempts=0){
+ // Use the Baileys version bundled with the installed package instead of changing
+ // the negotiated WhatsApp version on every reconnect.
+ const sock=makeWASocket({auth:state,printQRInTerminal:false,browser:Browsers.ubuntu("Chrome"),syncFullHistory:false,markOnlineOnConnect:false,generateHighQualityLinkPreview:false,connectTimeoutMs:60000,keepAliveIntervalMs:25000,defaultQueryTimeoutMs:60000,logger});
+ const entry={sock,folder,createdAt:Date.now(),closed:false,state:"connecting",lastDisconnectCode:null,reconnectAttempts,reconnecting:false,reconnectTimer:null};
  sessions.set(key,entry);
  sock.ev.on("creds.update",saveCreds);
  sock.ev.on("connection.update",u=>{
@@ -75,10 +83,10 @@ app.get("/pair",async(req,res)=>{
    const {state,saveCreds}=await useMultiFileAuthState(folder);
    entry=await createSession(key,folder,state,saveCreds);
   }
-  if(entry.state==="failed"||entry.state==="logged_out")throw new Error("Session requires fresh pairing");
+  if(entry.state==="logged_out")throw new Error("Session requires fresh pairing");
   await wait(1200);
   if(entry.sock?.user&&entry.state==="connected")return res.json({connected:true,state:"connected"});
-  if(entry.state==="reconnecting"||entry.closed)return res.json({connected:false,state:"reconnecting"});
+  if(entry.state==="reconnecting"||entry.closed)return res.status(503).json({error:"جلسة واتساب تعيد الاتصال الآن. انتظر قليلًا ثم أعد المحاولة.",state:"reconnecting"});
   if(entry.sock?.user && entry.state==="connected") return res.json({connected:true,state:"connected"});
   const code=await entry.sock.requestPairingCode(phone);
   return res.json({code:String(code),connected:false,state:entry.state||"connecting"});
