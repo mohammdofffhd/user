@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private String deviceToken;
-    private EditText serverInput, phoneInput, candidateInput, amountInput, durationInput, delayInput, autoCountInput;
+    private EditText serverInput, phoneInput, candidateInput, amountInput, durationInput, delayInput, autoCountInput, baseNameInput;
     private TextView codeView, statusView, timerView, progressView, selectedView, countsView;
     private LinearLayout resultList;
     private Button pairButton, checkButton, sessionButton;
@@ -242,7 +242,10 @@ public class MainActivity extends Activity {
                 });
             }
             typesCard.addView(typeRow,matchWrap());
-            typesCard.addView(label("عدد الأسماء (1–500)"));
+            typesCard.addView(label("اسم قريب منه (اختياري) مثل razan"));
+            baseNameInput=edit("","razan"); baseNameInput.setSingleLine(true);
+            typesCard.addView(baseNameInput,matchWrap());
+            typesCard.addView(label("عدد الأسماء (1–3000)"));
             amountInput=edit("100","100"); amountInput.setInputType(InputType.TYPE_CLASS_NUMBER);
             typesCard.addView(amountInput,matchWrap());
             Button generate=button("توليد قائمة الأسماء",GREEN);
@@ -290,7 +293,8 @@ public class MainActivity extends Activity {
     }
 
     private void generateCandidates() {
-        int count = parseInt(amountInput.getText().toString(), 100, 1, 500);
+        int count = parseInt(amountInput.getText().toString(), 100, 1, 3000);
+        String baseName = baseNameInput == null ? "" : baseNameInput.getText().toString().trim().toLowerCase(Locale.ROOT).replaceFirst("^@", "");
         int lettersCount;
         boolean withSeparator;
         switch (selectedType) {
@@ -308,8 +312,8 @@ public class MainActivity extends Activity {
         int maxAttempts = Math.max(1000, count * 500);
         while (names.size() < count && attempts < maxAttempts) {
             attempts++;
-            String freshName = makeCandidate(lettersCount, withSeparator);
-            if (!usedNames.contains(freshName.toLowerCase(Locale.ROOT))) names.add(freshName);
+            String freshName = baseName.isEmpty() ? makeCandidate(lettersCount, withSeparator) : makeRelatedCandidate(baseName, attempts);
+            if (isValidUsername(freshName) && !usedNames.contains(freshName.toLowerCase(Locale.ROOT))) names.add(freshName);
         }
 
         batchStartIndex = candidates.size();
@@ -323,6 +327,23 @@ public class MainActivity extends Activity {
         refreshResults();
         updateTimerText();
         startBatchCheck();
+    }
+
+    private String makeRelatedCandidate(String base, int attempt) {
+        String clean = base.replaceAll("[^a-z0-9._]", "");
+        if (clean.isEmpty()) return makeCandidate(5, false);
+        String[] prefixes = {"", "the", "its", "real", "im", "hey", "i"};
+        String[] suffixes = {"", "x", "xo", "me", "official", "7", "77", "99", "01", "123"};
+        switch (attempt % 8) {
+            case 0: return clean + suffixes[(attempt / 8) % suffixes.length];
+            case 1: return prefixes[(attempt / 8) % prefixes.length] + clean;
+            case 2: return clean + "_" + (attempt / 8 + 1);
+            case 3: return clean + "." + (attempt / 8 + 1);
+            case 4: return "the_" + clean + (attempt / 8 == 0 ? "" : (attempt / 8));
+            case 5: return clean + "_" + suffixes[(attempt / 8) % suffixes.length];
+            case 6: return clean + "." + suffixes[(attempt / 8) % suffixes.length];
+            default: return prefixes[(attempt / 8) % prefixes.length] + "_" + clean;
+        }
     }
 
     private String makeCandidate(int lettersCount, boolean withSeparator) {
