@@ -330,29 +330,30 @@ public class MainActivity extends Activity {
     }
 
     private String makeRelatedCandidate(String base, int attempt, int type) {
-        String clean = base.replaceAll("[^a-z]", "");
-        if (clean.isEmpty()) return makeCandidate(type == 0 || type == 1 ? 3 : (type == 2 || type == 3 ? 4 : 5), type == 1 || type == 3);
+        String clean = base.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
         int letters = type == 0 || type == 1 ? 3 : (type == 2 || type == 3 ? 4 : 5);
         boolean separator = type == 1 || type == 3;
-        String core;
-        if (clean.length() >= letters) {
-            int maxStart = clean.length() - letters;
-            int startAt = maxStart == 0 ? 0 : attempt % (maxStart + 1);
-            core = clean.substring(startAt, startAt + letters);
+        if (clean.isEmpty()) return makeCandidate(letters, separator);
+        int coreLength = letters - 1;
+        String fragment;
+        if (clean.length() >= coreLength) {
+            int start = (attempt / 26) % (clean.length() - coreLength + 1);
+            fragment = clean.substring(start, start + coreLength);
         } else {
-            StringBuilder b = new StringBuilder(clean);
-            String alphabet = "abcdefghijklmnopqrstuvwxyz";
-            while (b.length() < letters) {
-                char next = alphabet.charAt((attempt * 7 + b.length() * 11) % alphabet.length());
-                b.insert((attempt + b.length()) % (b.length() + 1), next);
-            }
-            core = b.substring(0, letters);
+            StringBuilder seed = new StringBuilder(clean);
+            while (seed.length() < coreLength) seed.append(clean.charAt(seed.length() % clean.length()));
+            fragment = seed.substring(0, coreLength);
         }
+        String alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+        char extra = alphabet.charAt(attempt % alphabet.length());
+        int insertAt = (attempt / alphabet.length()) % (coreLength + 1);
+        StringBuilder candidate = new StringBuilder(fragment);
+        candidate.insert(insertAt, extra);
         if (separator) {
-            int pos = 1 + (attempt % (core.length() - 1));
-            core = core.substring(0, pos) + (attempt % 2 == 0 ? "_" : ".") + core.substring(pos);
+            int split = 1 + ((attempt / 7) % (candidate.length() - 1));
+            candidate.insert(split, attempt % 2 == 0 ? '_' : '.');
         }
-        return core;
+        return candidate.toString();
     }
 
     private String makeCandidate(int lettersCount, boolean withSeparator) {
