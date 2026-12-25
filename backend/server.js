@@ -23,7 +23,7 @@ function scheduleReconnect(key,entry,folder){
  const attempt=(entry.reconnectAttempts||0)+1;
  entry.reconnectAttempts=attempt;
  // Keep retrying with capped backoff; a temporary WhatsApp 515 must not permanently kill the session.
- const delay=Math.min(60000,2000*Math.pow(2,Math.min(attempt-1,5)));
+ const delay=entry.lastDisconnectCode===515?250:Math.min(60000,2000*Math.pow(2,Math.min(attempt-1,5)));
  entry.reconnectTimer=setTimeout(async()=>{
   entry.reconnectTimer=null;
   try{
@@ -44,21 +44,45 @@ async function createSession(key,folder,state,saveCreds,reconnectAttempts=0){
  const sock=makeWASocket({auth:state,printQRInTerminal:false,browser:Browsers.ubuntu("Chrome"),syncFullHistory:false,markOnlineOnConnect:false,generateHighQualityLinkPreview:false,connectTimeoutMs:60000,keepAliveIntervalMs:25000,defaultQueryTimeoutMs:60000,logger});
  const entry={sock,folder,createdAt:Date.now(),closed:false,state:"connecting",lastDisconnectCode:null,reconnectAttempts,reconnecting:false,reconnectTimer:null};
  sessions.set(key,entry);
- sock.ev.on("creds.update",saveCreds);
- sock.ev.on("connection.update",u=>{
+ let credsSaveChain=Promise.resolve();
+ sock.ev.on("creds.update",()=>{
+  credsSaveChain=credsSaveChain.then(()=>saveCreds()).catch(e=>{
+   console.error("WhatsApp credentials save failed:",e?.message||"unknown");
+  });
+ });
+ sock.ev.on("connection.update",async u=>{
   if(sessions.get(key)!==entry)return;
+  if(u.isNewLogin){
+   await credsSaveChain;
+   try{await saveCreds();console.log("WhatsApp pairing credentials saved.");}
+   catch(e){console.error("WhatsApp pairing credential save failed:",e?.message||"unknown");}
+  }
   if(u.connection==="connecting"){entry.closed=false;entry.state="connecting";entry.reconnecting=false;}
   if(u.connection==="close"){
+   await credsSaveChain;
+   if(sessions.get(key)!==entry)return;
    entry.closed=true;
    const status=u.lastDisconnect?.error?.output?.statusCode;
    entry.lastDisconnectCode=status||null;
-   if(status===DisconnectReason.loggedOut){entry.state="logged_out";sessions.delete(key);return;}
+   if(status===DisconnectReason.loggedOut){
+    entry.state="logged_out";
+    sessions.delete(key);
+    try{await fs.rm(folder,{recursive:true,force:true});}
+    catch(e){console.error("Could not clear logged-out WhatsApp session:",e?.message||"unknown");}
+    return;
+   }
+   if([DisconnectReason.forbidden,DisconnectReason.multideviceMismatch,DisconnectReason.connectionReplaced].includes(status)){
+    entry.state="logged_out";
+    sessions.delete(key);
+    return;
+   }
    entry.state="reconnecting";entry.reconnecting=false;
    console.error("WhatsApp socket closed:",status||"unknown");
    scheduleReconnect(key,entry,folder);
   }
   if(u.connection==="open"){
    entry.closed=false;entry.state="connected";entry.lastDisconnectCode=null;entry.reconnectAttempts=0;entry.reconnecting=false;
+   console.log("WhatsApp session connected.");
    if(entry.reconnectTimer){clearTimeout(entry.reconnectTimer);entry.reconnectTimer=null;}
   }
  });
@@ -84,10 +108,21 @@ app.get("/pair",async(req,res)=>{
    entry=await createSession(key,folder,state,saveCreds);
   }
   if(entry.state==="logged_out")throw new Error("Session requires fresh pairing");
-  await wait(1200);
   if(entry.sock?.user&&entry.state==="connected")return res.json({connected:true,state:"connected"});
   if(entry.state==="reconnecting"||entry.closed)return res.status(503).json({error:"جلسة واتساب تعيد الاتصال الآن. انتظر قليلًا ثم أعد المحاولة.",state:"reconnecting"});
-  if(entry.sock?.user && entry.state==="connected") return res.json({connected:true,state:"connected"});
+  // Pairing-code requests must wait for an open WebSocket.
+  if(typeof entry.sock.waitForSocketOpen==="function"){
+   await Promise.race([
+    entry.sock.waitForSocketOpen(),
+    wait(30000).then(()=>{throw new Error("WhatsApp socket open timeout");})
+   ]);
+  }else{
+   await wait(1500);
+  }
+  await wait(250);
+  if(sessions.get(key)!==entry||entry.closed||entry.state==="reconnecting")
+   return res.status(503).json({error:"اتصال واتساب غير جاهز بعد. أعد المحاولة بعد قليل.",state:entry.state||"reconnecting"});
+  if(entry.sock?.user&&entry.state==="connected")return res.json({connected:true,state:"connected"});
   const code=await entry.sock.requestPairingCode(phone);
   return res.json({code:String(code),connected:false,state:entry.state||"connecting"});
  }catch(e){
@@ -112,7 +147,9 @@ app.get("/check",async(req,res)=>{
  const key=sessionKey(phone,token);
  // No app-imposed hourly quota: manual checks remain available; WhatsApp/server responses still govern actual availability.
  const entry=sessions.get(key);
- if(!entry||!entry.sock?.user)return res.status(409).json({error:"اربط حساب واتساب أولًا، وتأكد أن الجهاز ظهر ضمن الأجهزة المرتبطة."});
+ if(!entry)return res.status(409).json({error:"اربط حساب واتساب أولًا، وتأكد أن الجهاز ظهر ضمن الأجهزة المرتبطة."});
+ if(entry.closed||entry.state==="reconnecting")return res.status(503).json({error:"جلسة واتساب تعيد الاتصال الآن. لن نرسل الفحص على اتصال مغلق.",state:"reconnecting",reconnectAttempts:entry.reconnectAttempts||0});
+ if(entry.state!=="connected"||!entry.sock?.user)return res.status(409).json({error:"جلسة واتساب غير متصلة. أعد ربط الحساب عند الحاجة.",state:entry.state||"waiting"});
  try{
   // Same low-level USync username query used by the supplied WAHUNT source.
   const iq={tag:"iq",attrs:{to:S_WHATSAPP_NET,type:"get",xmlns:"usync"},content:[{tag:"usync",attrs:{context:"interactive",mode:"query",sid:entry.sock.generateMessageTag(),last:"true",index:"0"},content:[{tag:"query",attrs:{},content:[{tag:"username",attrs:{}}]},{tag:"list",attrs:{},content:[{tag:"user",attrs:{username},content:[]}]}]}]};
@@ -139,6 +176,13 @@ app.get("/check",async(req,res)=>{
  }catch(e){
   const code=e?.output?.statusCode||e?.data?.code||e?.data?.statusCode;
   if(code===429||code===503||/rate|flood|too many/i.test(e?.message||""))return res.status(429).json({error:"واتساب قيّد طلبات الفحص مؤقتًا. انتظر قليلًا ثم حاول."});
+  if(code===408||/timeout|timed out/i.test(e?.message||"")){
+   if(sessions.get(key)===entry){
+    entry.closed=true;entry.state="reconnecting";
+    try{entry.sock.end(undefined);}catch{}
+   }
+   return res.status(504).json({error:"انتهت مهلة رد واتساب. بدأ السيرفر إعادة الاتصال؛ أعد الفحص بعد عودة الجلسة.",state:"reconnecting",code:408});
+  }
   console.error("Username USync check failed:",code||e?.message||"unknown");
   return res.status(502).json({error:"تعذر إكمال فحص الاسم من واتساب. تأكد أن الحساب مرتبط بالإنترنت ثم أعد المحاولة."});
  }
