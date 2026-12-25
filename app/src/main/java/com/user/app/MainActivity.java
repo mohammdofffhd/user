@@ -246,7 +246,7 @@ public class MainActivity extends Activity {
             baseNameInput=edit("","razan"); baseNameInput.setSingleLine(true);
             typesCard.addView(baseNameInput,matchWrap());
             typesCard.addView(label("عدد الأسماء (1–3000)"));
-            amountInput=edit("100","100"); amountInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+            amountInput=edit(String.valueOf(prefs.getInt("generateCount",100)),"100"); amountInput.setInputType(InputType.TYPE_CLASS_NUMBER);
             typesCard.addView(amountInput,matchWrap());
             Button generate=button("توليد قائمة الأسماء",GREEN);
             typesCard.addView(generate,matchWrap()); generate.setOnClickListener(v->generateCandidates());
@@ -256,7 +256,7 @@ public class MainActivity extends Activity {
             session.addView(sectionTitle("جلسة المراجعة"));
             session.addView(label("مدة الجلسة بالدقائق"));
             durationInput=edit(String.valueOf(prefs.getInt("duration",30)),"30"); durationInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(durationInput,matchWrap());
-            session.addView(label("عدد الأسماء التي يفحصها تلقائيًا (1–500)"));
+            session.addView(label("عدد الأسماء التي سيفحصها من الدفعة الجديدة (1–3000)"));
             autoCountInput=edit(String.valueOf(prefs.getInt("autoCount",3)),"3"); autoCountInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(autoCountInput,matchWrap());
             session.addView(label("الفاصل بين الفحوصات بالثواني (5–3600)"));
             delayInput=edit(String.valueOf(parseInt(String.valueOf(prefs.getInt("delay",5)),5,5,3600)),"5"); delayInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(delayInput,matchWrap());
@@ -375,11 +375,11 @@ public class MainActivity extends Activity {
         String phone = prefs.getString("phone", "").replaceAll("[^0-9]", "");
         if (phone.length() < 6) { toast("اربط حساب واتساب أولًا."); return; }
         batchCursor = Math.min(batchStartIndex, candidates.size());
-        int selectedBatchSize = parseInt(autoCountInput == null ? String.valueOf(prefs.getInt("autoCount",3)) : autoCountInput.getText().toString(), 3, 1, 500);
+        int selectedBatchSize = parseInt(autoCountInput == null ? String.valueOf(prefs.getInt("autoCount",3)) : autoCountInput.getText().toString(), 3, 1, 3000);
         batchLimit = Math.min(candidates.size(), batchCursor + selectedBatchSize);
         batchRunning = true;
         if (sessionButton != null) sessionButton.setText("إيقاف الفحص مؤقتًا");
-        statusView.setText("بدء فحص " + batchLimit + " أسماء بالتتابع.");
+        statusView.setText("بدء فحص " + (batchLimit - batchCursor) + " أسماء جديدة بالتتابع.");
         checkNextCandidate();
     }
 
@@ -389,7 +389,7 @@ public class MainActivity extends Activity {
         if (batchCursor >= batchLimit) {
             batchRunning = false;
             if (sessionButton != null) sessionButton.setText("إعادة فحص القائمة");
-            statusView.setText("اكتمل فحص " + batchLimit + " أسماء. راجع النتائج في القائمة.");
+            statusView.setText("اكتمل فحص الدفعة الجديدة. راجع النتائج في القائمة.");
             saveState(); refreshResults();
             return;
         }
@@ -401,7 +401,7 @@ public class MainActivity extends Activity {
             statusView.setText("عنوان السيرفر غير صالح. لم أغيّر إعداد الاتصال.");
             return;
         }
-        statusView.setText("يفحص الآن @" + candidate.name + " (" + batchCursor + " / " + batchLimit + ")");
+        statusView.setText("يفحص الآن @" + candidate.name + " (" + (batchCursor - batchStartIndex) + " / " + (batchLimit - batchStartIndex) + ")");
         final String requestUrl = base + CHECK_PATH + "?phone=" + encode(phone) + "&username=" + encode(candidate.name);
         network.execute(() -> {
             String body = httpGet(requestUrl, deviceToken);
@@ -743,7 +743,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton("حفظ", (dialog, which) -> {
                     if (delayInput != null) delayInput.setText(String.valueOf(parseInt(delay.getText().toString(), 5, 1, 3600)));
                     if (durationInput != null) durationInput.setText(String.valueOf(parseInt(duration.getText().toString(), 30, 1, 1440)));
-                    if (autoCountInput != null) autoCountInput.setText(String.valueOf(parseInt(autoCount.getText().toString(), 3, 1, 500)));
+                    if (autoCountInput != null) autoCountInput.setText(String.valueOf(parseInt(autoCount.getText().toString(), 3, 1, 3000)));
                     saveState();
                     toast("تم حفظ الإعدادات.");
                 })
@@ -866,9 +866,10 @@ public class MainActivity extends Activity {
                 .putInt("selectedType", selectedType)
                 .putInt("selectedIndex", selectedIndex)
                 .putLong("remainingMs", remainingMs)
+                .putInt("generateCount", amountInput == null ? prefs.getInt("generateCount", 100) : parseInt(amountInput.getText().toString(), 100, 1, 3000))
                 .putInt("duration", durationInput == null ? 30 : parseInt(durationInput.getText().toString(), 30, 1, 1440))
                 .putInt("delay", delayInput == null ? 5 : parseInt(delayInput.getText().toString(), 5, 5, 3600))
-                .putInt("autoCount", autoCountInput == null ? prefs.getInt("autoCount", 3) : parseInt(autoCountInput.getText().toString(), 3, 1, 500))
+                .putInt("autoCount", autoCountInput == null ? prefs.getInt("autoCount", 3) : parseInt(autoCountInput.getText().toString(), 3, 1, 3000))
                 .putString("candidateInput", candidateInput == null ? "" : candidateInput.getText().toString())
                 .putString("candidates", candidatesToJson())
                 .apply();
