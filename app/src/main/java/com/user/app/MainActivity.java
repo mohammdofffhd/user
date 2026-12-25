@@ -655,8 +655,8 @@ public class MainActivity extends Activity {
         try {
             connection = (HttpURLConnection) new URL(address).openConnection();
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(9000);
-            connection.setReadTimeout(14000);
+            connection.setConnectTimeout(90000);
+            connection.setReadTimeout(90000);
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent", "USER-Android/2.0");
             connection.setRequestProperty("X-USER-DEVICE-TOKEN", deviceToken);
