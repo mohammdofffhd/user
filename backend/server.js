@@ -145,8 +145,9 @@ app.get("/check",async(req,res)=>{
  if(phone.length<8||phone.length>15)return res.status(400).json({error:"رقم الهاتف غير صحيح."});
  if(!validUsername(username))return res.status(400).json({error:"صيغة اسم واتساب غير صالحة."});
  const key=sessionKey(phone,token);
- // No app-imposed hourly quota: manual checks remain available; WhatsApp/server responses still govern actual availability.
  const entry=sessions.get(key);
+ console.info("Username check requested:",{username,state:entry?.state||"no_session",connected:Boolean(entry?.sock?.user&&!entry?.closed)});
+ // No app-imposed hourly quota: manual checks remain available; WhatsApp/server responses still govern actual availability.
  if(!entry)return res.status(409).json({error:"اربط حساب واتساب أولًا، وتأكد أن الجهاز ظهر ضمن الأجهزة المرتبطة."});
  if(entry.closed||entry.state==="reconnecting")return res.status(503).json({error:"جلسة واتساب تعيد الاتصال الآن. لن نرسل الفحص على اتصال مغلق.",state:"reconnecting",reconnectAttempts:entry.reconnectAttempts||0});
  if(entry.state!=="connected"||!entry.sock?.user)return res.status(409).json({error:"جلسة واتساب غير متصلة. أعد ربط الحساب عند الحاجة.",state:entry.state||"waiting"});
@@ -157,8 +158,10 @@ app.get("/check",async(req,res)=>{
   if(!result)return res.status(502).json({error:"واتساب لم يرجع نتيجة للفحص."});
   if(result.attrs?.type==="error"){
    const err=getBinaryNodeChild(result,"error"),code=Number(err?.attrs?.code||0);
-   if(code===429||code===503)return res.status(429).json({error:"واتساب قيّد طلبات الفحص مؤقتًا. انتظر قليلًا ثم حاول."});
-   return res.status(502).json({error:"رفض واتساب طلب الفحص.",status:"error",code});
+   const detail=typeof err?.content==="string"?err.content:"";
+   console.warn("WhatsApp USync IQ rejected:",{code,detail:detail.slice(0,120)});
+   if(code===429||code===503)return res.status(429).json({error:"واتساب قيّد طلبات الفحص مؤقتًا. انتظر قليلًا ثم حاول.",code});
+   return res.status(502).json({error:"رفض واتساب طلب الفحص.",status:"error",code,detail:detail.slice(0,120)});
   }
   const usync=getBinaryNodeChild(result,"usync"),list=usync?getBinaryNodeChild(usync,"list"):null,users=list?getBinaryNodeChildren(list,"user"):[];
   if(!users.length)return res.json({username,available:true,status:"available",suggestions:[],checkedBy:"WhatsApp USync"});
@@ -183,8 +186,8 @@ app.get("/check",async(req,res)=>{
    }
    return res.status(504).json({error:"انتهت مهلة رد واتساب. بدأ السيرفر إعادة الاتصال؛ أعد الفحص بعد عودة الجلسة.",state:"reconnecting",code:408});
   }
-  console.error("Username USync check failed:",code||e?.message||"unknown");
-  return res.status(502).json({error:"تعذر إكمال فحص الاسم من واتساب. تأكد أن الحساب مرتبط بالإنترنت ثم أعد المحاولة."});
+  console.error("Username USync check failed:",{code:code||null,message:e?.message||String(e),stack:e?.stack?.split("\\n").slice(0,4).join(" | ")||""});
+  return res.status(502).json({error:"تعذر إكمال فحص الاسم من واتساب.",code:code||null,detail:String(e?.message||e||"unknown").slice(0,180)});
  }
 });
 app.listen(PORT,"0.0.0.0",()=>console.log(`USER backend listening on ${PORT}`));
