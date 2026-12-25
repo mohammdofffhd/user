@@ -239,8 +239,8 @@ public class MainActivity extends Activity {
             session.addView(sectionTitle("جلسة المراجعة"));
             session.addView(label("مدة الجلسة بالدقائق"));
             durationInput=edit("30","30"); durationInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(durationInput,matchWrap());
-            session.addView(label("الفاصل الأدنى بين طلبات الفحص بالثواني"));
-            delayInput=edit("5","5"); delayInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(delayInput,matchWrap());
+            session.addView(label("الفاصل بين الفحوصات (الثواني) — الحد الأدنى 300 ثانية"));
+            delayInput=edit("300","300"); delayInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(delayInput,matchWrap());
             timerView=text("الوقت المتبقي: --:--",22,TEXT,true); session.addView(timerView,matchWrap());
             sessionButton=button("بدء جلسة المراجعة",GREEN); session.addView(sessionButton,matchWrap());
             sessionButton.setOnClickListener(v->{if(sessionRunning)pauseSession(true);else resumeSession();});
@@ -338,7 +338,7 @@ public class MainActivity extends Activity {
             toast("أدخل عنوان سيرفر HTTPS صالحًا أولًا.");
             return;
         }
-        long delay = parseInt(delayInput.getText().toString(), 5, 1, 3600) * 1000L;
+        long delay = parseInt(delayInput.getText().toString(), 300, 300, 3600) * 1000L;
         long elapsed = System.currentTimeMillis() - lastCheckAt;
         if (lastCheckAt > 0 && elapsed < delay) {
             toast("انتظر " + Math.max(1, (delay - elapsed + 999) / 1000) + " ثانية قبل الطلب التالي.");
@@ -589,11 +589,11 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(8), dp(18), dp(4));
-        EditText delay = edit(delayInput == null ? "5" : delayInput.getText().toString(), "5");
+        EditText delay = edit(delayInput == null ? "300" : delayInput.getText().toString(), "300");
         delay.setInputType(InputType.TYPE_CLASS_NUMBER);
         EditText duration = edit(durationInput == null ? "30" : durationInput.getText().toString(), "30");
         duration.setInputType(InputType.TYPE_CLASS_NUMBER);
-        box.addView(label("الفاصل الأدنى بين الطلبات بالثواني"));
+        box.addView(label("الفاصل بين الفحوصات بالثواني (300 ثانية كحد أدنى)"));
         box.addView(delay, matchWrap());
         box.addView(label("مدة جلسة المراجعة بالدقائق"));
         box.addView(duration, matchWrap());
@@ -601,7 +601,7 @@ public class MainActivity extends Activity {
                 .setTitle("إعدادات USER")
                 .setView(box)
                 .setPositiveButton("حفظ", (dialog, which) -> {
-                    if (delayInput != null) delayInput.setText(String.valueOf(parseInt(delay.getText().toString(), 5, 1, 3600)));
+                    if (delayInput != null) delayInput.setText(String.valueOf(parseInt(delay.getText().toString(), 300, 300, 3600)));
                     if (durationInput != null) durationInput.setText(String.valueOf(parseInt(duration.getText().toString(), 30, 1, 1440)));
                     saveState();
                     toast("تم حفظ الإعدادات.");
@@ -667,7 +667,7 @@ public class MainActivity extends Activity {
             String line;
             while ((line = reader.readLine()) != null) builder.append(line);
             reader.close();
-            return code >= 200 && code < 300 ? builder.toString() : null;
+            return builder.toString();
         } catch (Exception e) {
             return null;
         } finally {
@@ -726,7 +726,7 @@ public class MainActivity extends Activity {
                 .putInt("selectedIndex", selectedIndex)
                 .putLong("remainingMs", remainingMs)
                 .putInt("duration", durationInput == null ? 30 : parseInt(durationInput.getText().toString(), 30, 1, 1440))
-                .putInt("delay", delayInput == null ? 5 : parseInt(delayInput.getText().toString(), 5, 1, 3600))
+                .putInt("delay", delayInput == null ? 300 : parseInt(delayInput.getText().toString(), 300, 300, 3600))
                 .putString("candidateInput", candidateInput == null ? "" : candidateInput.getText().toString())
                 .putString("candidates", candidatesToJson())
                 .apply();
