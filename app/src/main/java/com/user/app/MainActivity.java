@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
     private boolean batchRunning = false;
     private int batchCursor = 0;
     private int batchLimit = 0;
+    private int batchStartIndex = 0;
     private Runnable batchRunnable;
 
     private static class Candidate {
@@ -300,20 +301,24 @@ public class MainActivity extends Activity {
             default: lettersCount = 5; withSeparator = false; break; // خماسي
         }
 
+        LinkedHashSet<String> usedNames = new LinkedHashSet<>();
+        for (Candidate oldCandidate : candidates) usedNames.add(oldCandidate.name.toLowerCase(Locale.ROOT));
         LinkedHashSet<String> names = new LinkedHashSet<>();
         int attempts = 0;
-        while (names.size() < count && attempts < count * 200) {
+        int maxAttempts = Math.max(1000, count * 500);
+        while (names.size() < count && attempts < maxAttempts) {
             attempts++;
-            names.add(makeCandidate(lettersCount, withSeparator));
+            String freshName = makeCandidate(lettersCount, withSeparator);
+            if (!usedNames.contains(freshName.toLowerCase(Locale.ROOT))) names.add(freshName);
         }
 
-        candidates.clear();
+        batchStartIndex = candidates.size();
         for (String name : names) candidates.add(new Candidate(name, "بانتظار التحقق"));
-        selectedIndex = candidates.isEmpty() ? -1 : 0;
+        selectedIndex = candidates.isEmpty() ? -1 : batchStartIndex;
         remainingMs = 0L;
         pauseSession(false);
-        if (selectedIndex >= 0) candidateInput.setText(candidates.get(0).name);
-        statusView.setText("تم توليد " + candidates.size() + " اسمًا. سيبدأ فحص القائمة تلقائيًا بالتتابع.");
+        if (selectedIndex >= 0) candidateInput.setText(candidates.get(selectedIndex).name);
+        statusView.setText("تمت إضافة " + names.size() + " أسماء جديدة دون تكرار. إجمالي القائمة: " + candidates.size() + ".");
         saveState();
         refreshResults();
         updateTimerText();
@@ -338,8 +343,9 @@ public class MainActivity extends Activity {
         if (candidates.isEmpty()) { toast("ولّد قائمة الأسماء أولًا."); return; }
         String phone = prefs.getString("phone", "").replaceAll("[^0-9]", "");
         if (phone.length() < 6) { toast("اربط حساب واتساب أولًا."); return; }
-        batchCursor = 0;
-        batchLimit = Math.min(candidates.size(), parseInt(autoCountInput == null ? String.valueOf(prefs.getInt("autoCount",3)) : autoCountInput.getText().toString(), 3, 1, 500));
+        batchCursor = Math.min(batchStartIndex, candidates.size());
+        int selectedBatchSize = parseInt(autoCountInput == null ? String.valueOf(prefs.getInt("autoCount",3)) : autoCountInput.getText().toString(), 3, 1, 500);
+        batchLimit = Math.min(candidates.size(), batchCursor + selectedBatchSize);
         batchRunning = true;
         if (sessionButton != null) sessionButton.setText("إيقاف الفحص مؤقتًا");
         statusView.setText("بدء فحص " + batchLimit + " أسماء بالتتابع.");
