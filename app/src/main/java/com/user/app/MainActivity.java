@@ -45,15 +45,15 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    private static final int DARK = Color.rgb(4, 9, 8);
-    private static final int PANEL = 0xF0111D19;
-    private static final int BLUE = Color.rgb(22, 112, 91);
-    private static final int BAR_BLUE = Color.rgb(5, 42, 31);
-    private static final int GREEN = Color.rgb(0, 220, 125);
-    private static final int RED = Color.rgb(207, 65, 65);
-    private static final int PURPLE = Color.rgb(108, 29, 151);
-    private static final int TEXT = Color.rgb(247, 249, 251);
-    private static final int MUTED = Color.rgb(185, 198, 209);
+    private static final int DARK = Color.rgb(8, 12, 28);
+    private static final int PANEL = 0xF0182038;
+    private static final int BLUE = Color.rgb(124, 108, 255);
+    private static final int BAR_BLUE = Color.rgb(13, 19, 43);
+    private static final int GREEN = Color.rgb(66, 211, 238);
+    private static final int RED = Color.rgb(255, 94, 120);
+    private static final int PURPLE = Color.rgb(157, 112, 255);
+    private static final int TEXT = Color.rgb(245, 247, 255);
+    private static final int MUTED = Color.rgb(165, 177, 205);
     private static final String PREFS = "user_app_state";
     private static final String PAIR_PATH = "/pair";
     private static final String CHECK_PATH = "/check";
@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     private boolean whatsappConnected = false;
     private boolean pairingPending = false;
     private boolean showAvailableOnly = false;
+    private boolean queueReviewMode = false;
     private int pairPollCount = 0;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -146,7 +147,7 @@ public class MainActivity extends Activity {
         ImageView avatar = new ImageView(this);
         avatar.setImageResource(com.user.app.R.drawable.user_icon);
         avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        avatar.setBackground(makeBackground(0xFF10251D, 0xAA00DC7D, 50));
+        avatar.setBackground(makeBackground(0xFF182344, 0xAA42D3EE, 50));
         avatar.setClipToOutline(true);
         avatar.setElevation(dp(5));
         LinearLayout.LayoutParams avatarLp = new LinearLayout.LayoutParams(dp(44), dp(44));
@@ -200,7 +201,7 @@ public class MainActivity extends Activity {
             page.addView(steps, matchWrap());
         } else {
             LinearLayout connected = card();
-            connected.setBackground(makeBackground(0xFF071A13, 0xFF087A48, 16));
+            connected.setBackground(makeBackground(0xFF111E3D, 0xFF315B91, 16));
             connected.addView(text("✓  تم الاتصال بنجاح", 21, GREEN, true), matchWrap());
             connected.addView(text("حساب واتساب متصل وجاهز للفحص", 14, MUTED, false), matchWrap());
             page.addView(connected, matchWrap());
@@ -292,6 +293,18 @@ public class MainActivity extends Activity {
             actions.addView(checkButton,actLp); actions.addView(copy,actLp); selected.addView(actions,matchWrap());
             copy.setOnClickListener(v->copyText(candidateInput.getText().toString().trim(),"username"));
             checkButton.setOnClickListener(v->checkOneCandidate());
+            Button queueModeButton = button("تشغيل وضع القائمة: التالي تلقائيًا", BLUE);
+            selected.addView(queueModeButton, matchWrap());
+            queueModeButton.setOnClickListener(v -> {
+                queueReviewMode = !queueReviewMode;
+                queueModeButton.setText(queueReviewMode ? "إيقاف وضع القائمة" : "تشغيل وضع القائمة: التالي تلقائيًا");
+                if (queueReviewMode) {
+                    selectNextPendingCandidate();
+                    statusView.setText("وضع القائمة يعمل: بعد كل فحص يدوي سنجهّز الاسم التالي تلقائيًا. لن يُرسل فحص دون ضغطك.");
+                } else {
+                    statusView.setText("تم إيقاف وضع القائمة.");
+                }
+            });
             statusView=text("اختر اسمًا ثم ابدأ جلسة المراجعة.",14,MUTED,false); selected.addView(statusView,matchWrap());
             page.addView(selected,matchWrap()); addSpace(page,12);
 
@@ -467,6 +480,23 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void selectNextPendingCandidate() {
+        if (candidates.isEmpty() || candidateInput == null) return;
+        int start = selectedIndex < 0 ? 0 : selectedIndex + 1;
+        for (int offset = 0; offset < candidates.size(); offset++) {
+            int index = (start + offset) % candidates.size();
+            Candidate candidate = candidates.get(index);
+            if (candidate.status.equals("بانتظار التحقق")) {
+                selectedIndex = index;
+                candidateInput.setText(candidate.name);
+                saveState();
+                return;
+            }
+        }
+        queueReviewMode = false;
+        statusView.setText("انتهت الأسماء التي تنتظر المراجعة.");
+    }
+
     private void checkOneCandidate() {
         String name = candidateInput.getText().toString().trim().toLowerCase(Locale.ROOT).replaceFirst("^@", "");
         String phone = prefs.getString("phone", "").replaceAll("[^0-9]", "");
@@ -523,6 +553,10 @@ public class MainActivity extends Activity {
                     statusView.setText("نتيجة @" + name + ": " + result);
                     saveState();
                     refreshResults();
+                    if (queueReviewMode) {
+                        selectNextPendingCandidate();
+                        statusView.setText("نتيجة @" + name + ": " + result + ". تم تجهيز الاسم التالي؛ اضغط فحص الاسم للمتابعة.");
+                    }
                 } catch (Exception e) {
                     statusView.setText("رد السيرفر غير مفهوم. لم يتم حفظ نتيجة.");
                 }
@@ -967,7 +1001,7 @@ public class MainActivity extends Activity {
         view.setTextColor(TEXT);
         view.setHintTextColor(MUTED);
         view.setPadding(dp(12), dp(9), dp(12), dp(9));
-        view.setBackground(makeBackground(0xF018252D, 0x554C6878, 13));
+        view.setBackground(makeBackground(0xF01B2745, 0x665E6FAD, 13));
         view.setElevation(dp(1));
         view.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         return view;
@@ -980,8 +1014,8 @@ public class MainActivity extends Activity {
         b.setTextColor(Color.WHITE);
         b.setTextSize(14);
         b.setMinHeight(dp(48));
-        int top = color == GREEN ? 0xFF00C875 : (color == RED ? 0xFFD34D58 : 0xFF176F9E);
-        int bottom = color == GREEN ? 0xFF008D58 : (color == RED ? 0xFF9D303A : 0xFF10547C);
+        int top = color == GREEN ? 0xFF42D3EE : (color == RED ? 0xFFFF5E78 : 0xFF8C79FF);
+        int bottom = color == GREEN ? 0xFF248BAF : (color == RED ? 0xFFC6385A : 0xFF5C4BC8);
         GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
         shape.setCornerRadius(dp(13));
         shape.setStroke(dp(1), 0x335FFFFF);
@@ -1003,9 +1037,9 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(15), dp(16), dp(15));
         GradientDrawable panel = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xF018252B, 0xF00D171D});
+                new int[]{0xF01A2542, 0xF010172D});
         panel.setCornerRadius(dp(18));
-        panel.setStroke(dp(1), 0x334F7880);
+        panel.setStroke(dp(1), 0x554F65A8);
         box.setBackground(panel);
         box.setElevation(dp(4));
         return box;
