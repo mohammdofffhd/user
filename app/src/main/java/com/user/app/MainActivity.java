@@ -81,6 +81,10 @@ public class MainActivity extends Activity {
     private long remainingMs = 0L;
     private long lastCheckAt = 0L;
     private Runnable timerRunnable;
+    private boolean batchRunning = false;
+    private int batchCursor = 0;
+    private int batchLimit = 0;
+    private Runnable batchRunnable;
 
     private static class Candidate {
         String name;
@@ -243,7 +247,7 @@ public class MainActivity extends Activity {
             delayInput=edit(String.valueOf(parseInt(String.valueOf(prefs.getInt("delay",5)),5,1,3600)),"5"); delayInput.setInputType(InputType.TYPE_CLASS_NUMBER); session.addView(delayInput,matchWrap());
             timerView=text("الوقت المتبقي: --:--",22,TEXT,true); session.addView(timerView,matchWrap());
             sessionButton=button("بدء جلسة المراجعة",GREEN); session.addView(sessionButton,matchWrap());
-            sessionButton.setOnClickListener(v->{if(sessionRunning)pauseSession(true);else resumeSession();});
+            sessionButton.setOnClickListener(v->{if(sessionRunning || batchRunning)pauseSession(true);else resumeSession();});
             page.addView(session,matchWrap()); addSpace(page,12);
 
             LinearLayout selected=card();
@@ -298,10 +302,11 @@ public class MainActivity extends Activity {
         remainingMs = 0L;
         pauseSession(false);
         if (selectedIndex >= 0) candidateInput.setText(candidates.get(0).name);
-        statusView.setText("تم توليد " + candidates.size() + " اسمًا. اضغط على أي اسم من القائمة لاختياره، ثم اضغط «فحص الاسم» للتحقق يدويًا.");
+        statusView.setText("تم توليد " + candidates.size() + " اسمًا. سيبدأ فحص القائمة تلقائيًا بالتتابع.");
         saveState();
         refreshResults();
         updateTimerText();
+        startBatchCheck();
     }
 
     private String makeCandidate(int lettersCount, boolean withSeparator) {
@@ -315,6 +320,84 @@ public class MainActivity extends Activity {
             name.insert(position, random.nextBoolean() ? '_' : '.');
         }
         return name.toString();
+    }
+
+    private void startBatchCheck() {
+        if (batchRunning) return;
+        if (candidates.isEmpty()) { toast("ولّد قائمة الأسماء أولًا."); return; }
+        String phone = prefs.getString("phone", "").replaceAll("[^0-9]", "");
+        if (phone.length() < 6) { toast("اربط حساب واتساب أولًا."); return; }
+        batchCursor = 0;
+        batchLimit = Math.min(candidates.size(), 10);
+        batchRunning = true;
+        if (sessionButton != null) sessionButton.setText("إيقاف الفحص مؤقتًا");
+        statusView.setText("بدء فحص " + batchLimit + " أسماء بالتتابع.");
+        checkNextCandidate();
+    }
+
+    private void checkNextCandidate() {
+        if (!batchRunning) return;
+        while (batchCursor < batchLimit && !candidates.get(batchCursor).status.equals("بانتظار التحقق")) batchCursor++;
+        if (batchCursor >= batchLimit) {
+            batchRunning = false;
+            if (sessionButton != null) sessionButton.setText("إعادة فحص القائمة");
+            statusView.setText("اكتمل فحص " + batchLimit + " أسماء. راجع النتائج في القائمة.");
+            saveState(); refreshResults();
+            return;
+        }
+        final Candidate candidate = candidates.get(batchCursor++);
+        final String phone = prefs.getString("phone", "").replaceAll("[^0-9]", "");
+        final String base = serverInput.getText().toString().trim().replaceAll("/+$", "");
+        if (!isValidServer(base)) {
+            batchRunning = false;
+            statusView.setText("عنوان السيرفر غير صالح. لم أغيّر إعداد الاتصال.");
+            return;
+        }
+        statusView.setText("يفحص الآن @" + candidate.name + " (" + batchCursor + " / " + batchLimit + ")");
+        final String requestUrl = base + CHECK_PATH + "?phone=" + encode(phone) + "&username=" + encode(candidate.name);
+        network.execute(() -> {
+            String body = httpGet(requestUrl, deviceToken);
+            runOnUiThread(() -> {
+                if (!batchRunning) return;
+                if (body == null) {
+                    candidate.status = "تعذر الفحص — تحقق من الاتصال";
+                    saveState(); refreshResults();
+                    batchRunning = false;
+                    if (sessionButton != null) sessionButton.setText("إعادة المحاولة");
+                    statusView.setText("انقطع الاتصال عند @" + candidate.name + ". أوقفت الطابور.");
+                    return;
+                }
+                try {
+                    JSONObject json = new JSONObject(body);
+                    String apiStatus = json.optString("status", "");
+                    String error = json.optString("error", "");
+                    if (!error.isEmpty() || "error".equalsIgnoreCase(apiStatus) || "invalid".equalsIgnoreCase(apiStatus)) {
+                        candidate.status = "تعذر الفحص — " + (error.isEmpty() ? json.optString("note", "رد غير مؤكد") : error);
+                        saveState(); refreshResults();
+                        batchRunning = false;
+                        if (sessionButton != null) sessionButton.setText("إعادة المحاولة");
+                        statusView.setText("لم تصل نتيجة مؤكدة للاسم @" + candidate.name + ". أوقفت الفحص.");
+                        return;
+                    }
+                    boolean available = json.optBoolean("available", "available".equalsIgnoreCase(apiStatus));
+                    candidate.status = available ? "متاح حسب رد واتساب" : "غير متاح حسب رد واتساب";
+                    saveState(); refreshResults();
+                    statusView.setText("نتيجة @" + candidate.name + ": " + candidate.status);
+                } catch (Exception e) {
+                    candidate.status = "تعذر الفحص — رد غير مفهوم";
+                    saveState(); refreshResults();
+                    batchRunning = false;
+                    if (sessionButton != null) sessionButton.setText("إعادة المحاولة");
+                    statusView.setText("رد غير مفهوم من السيرفر؛ أوقفت الفحص.");
+                    return;
+                }
+                if (batchRunning) {
+                    long delay = parseInt(delayInput.getText().toString(), 5, 5, 3600) * 1000L;
+                    batchRunnable = () -> checkNextCandidate();
+                    handler.postDelayed(batchRunnable, delay);
+                }
+            });
+        });
     }
 
     private void checkOneCandidate() {
@@ -484,8 +567,9 @@ public class MainActivity extends Activity {
         }
         if (timerRunnable != null) handler.removeCallbacks(timerRunnable);
         sessionRunning = true;
-        sessionButton.setText("إيقاف مؤقت");
-        statusView.setText("جلسة المراجعة نشطة. الفحص يتم لاسم واحد تختاره يدويًا.");
+        sessionButton.setText("إيقاف الفحص مؤقتًا");
+        statusView.setText("بدأت المراجعة التلقائية للأسماء بالتتابع.");
+        startBatchCheck();
         timerRunnable = new Runnable() {
             @Override public void run() {
                 if (!sessionRunning) return;
@@ -508,9 +592,12 @@ public class MainActivity extends Activity {
     private void pauseSession(boolean showMessage) {
         if (timerRunnable != null) handler.removeCallbacks(timerRunnable);
         timerRunnable = null;
+        if (batchRunnable != null) handler.removeCallbacks(batchRunnable);
+        batchRunnable = null;
+        batchRunning = false;
         boolean wasRunning = sessionRunning;
         sessionRunning = false;
-        if (sessionButton != null) sessionButton.setText(remainingMs > 0L ? "استكمال الجلسة" : "بدء جلسة المراجعة");
+        if (sessionButton != null) sessionButton.setText(remainingMs > 0L ? "استكمال الفحص" : "بدء الفحص التلقائي");
         updateTimerText();
         saveState();
         if (showMessage && wasRunning) statusView.setText("تم إيقاف جلسة المراجعة مؤقتًا. يمكنك الاستكمال لاحقًا.");
@@ -521,7 +608,7 @@ public class MainActivity extends Activity {
         long seconds = Math.max(0L, remainingMs / 1000L);
         timerView.setText(String.format(Locale.US, "الوقت المتبقي: %02d:%02d", seconds / 60L, seconds % 60L));
         if (sessionButton != null && !sessionRunning) {
-            sessionButton.setText(remainingMs > 0L ? "استكمال الجلسة" : "بدء جلسة المراجعة");
+            sessionButton.setText(remainingMs > 0L ? "استكمال الفحص" : "بدء الفحص التلقائي");
         }
     }
 
