@@ -312,7 +312,7 @@ public class MainActivity extends Activity {
         int maxAttempts = Math.max(1000, count * 500);
         while (names.size() < count && attempts < maxAttempts) {
             attempts++;
-            String freshName = baseName.isEmpty() ? makeCandidate(lettersCount, withSeparator) : makeRelatedCandidate(baseName, attempts);
+            String freshName = baseName.isEmpty() ? makeCandidate(lettersCount, withSeparator) : makeRelatedCandidate(baseName, attempts, selectedType);
             if (isValidUsername(freshName) && !usedNames.contains(freshName.toLowerCase(Locale.ROOT))) names.add(freshName);
         }
 
@@ -329,21 +329,30 @@ public class MainActivity extends Activity {
         startBatchCheck();
     }
 
-    private String makeRelatedCandidate(String base, int attempt) {
-        String clean = base.replaceAll("[^a-z0-9._]", "");
-        if (clean.isEmpty()) return makeCandidate(5, false);
-        String[] prefixes = {"", "the", "its", "real", "im", "hey", "i"};
-        String[] suffixes = {"", "x", "xo", "me", "official", "7", "77", "99", "01", "123"};
-        switch (attempt % 8) {
-            case 0: return clean + suffixes[(attempt / 8) % suffixes.length];
-            case 1: return prefixes[(attempt / 8) % prefixes.length] + clean;
-            case 2: return clean + "_" + (attempt / 8 + 1);
-            case 3: return clean + "." + (attempt / 8 + 1);
-            case 4: return "the_" + clean + (attempt / 8 == 0 ? "" : (attempt / 8));
-            case 5: return clean + "_" + suffixes[(attempt / 8) % suffixes.length];
-            case 6: return clean + "." + suffixes[(attempt / 8) % suffixes.length];
-            default: return prefixes[(attempt / 8) % prefixes.length] + "_" + clean;
+    private String makeRelatedCandidate(String base, int attempt, int type) {
+        String clean = base.replaceAll("[^a-z]", "");
+        if (clean.isEmpty()) return makeCandidate(type == 0 || type == 1 ? 3 : (type == 2 || type == 3 ? 4 : 5), type == 1 || type == 3);
+        int letters = type == 0 || type == 1 ? 3 : (type == 2 || type == 3 ? 4 : 5);
+        boolean separator = type == 1 || type == 3;
+        String core;
+        if (clean.length() >= letters) {
+            int maxStart = clean.length() - letters;
+            int startAt = maxStart == 0 ? 0 : attempt % (maxStart + 1);
+            core = clean.substring(startAt, startAt + letters);
+        } else {
+            StringBuilder b = new StringBuilder(clean);
+            String alphabet = "abcdefghijklmnopqrstuvwxyz";
+            while (b.length() < letters) {
+                char next = alphabet.charAt((attempt * 7 + b.length() * 11) % alphabet.length());
+                b.insert((attempt + b.length()) % (b.length() + 1), next);
+            }
+            core = b.substring(0, letters);
         }
+        if (separator) {
+            int pos = 1 + (attempt % (core.length() - 1));
+            core = core.substring(0, pos) + (attempt % 2 == 0 ? "_" : ".") + core.substring(pos);
+        }
+        return core;
     }
 
     private String makeCandidate(int lettersCount, boolean withSeparator) {
