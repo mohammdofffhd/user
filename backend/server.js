@@ -102,7 +102,7 @@ app.get("/check",async(req,res)=>{
  if(phone.length<8||phone.length>15)return res.status(400).json({error:"رقم الهاتف غير صحيح."});
  if(!validUsername(username))return res.status(400).json({error:"صيغة اسم واتساب غير صالحة."});
  const key=sessionKey(phone,token);
- if(!withinLimit(checkAttempts,key,12,3600000))return res.status(429).json({error:"وصلت للحد المؤقت للفحص. حاول لاحقًا."});
+ // No app-imposed hourly quota: manual checks remain available; WhatsApp/server responses still govern actual availability.
  const entry=sessions.get(key);
  if(!entry||!entry.sock?.user)return res.status(409).json({error:"اربط حساب واتساب أولًا، وتأكد أن الجهاز ظهر ضمن الأجهزة المرتبطة."});
  try{
