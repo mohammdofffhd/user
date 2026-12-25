@@ -298,7 +298,7 @@ public class MainActivity extends Activity {
         remainingMs = 0L;
         pauseSession(false);
         if (selectedIndex >= 0) candidateInput.setText(candidates.get(0).name);
-        statusView.setText("تم توليد " + candidates.size() + " اسمًا. اختر اسمًا واحدًا للتحقق منه.");
+        statusView.setText("تم توليد " + candidates.size() + " اسمًا. اضغط على أي اسم من القائمة لاختياره، ثم اضغط «فحص الاسم» للتحقق يدويًا.");
         saveState();
         refreshResults();
         updateTimerText();
@@ -344,11 +344,6 @@ public class MainActivity extends Activity {
             toast("انتظر " + Math.max(1, (delay - elapsed + 999) / 1000) + " ثانية قبل الطلب التالي.");
             return;
         }
-        if (!sessionRunning) {
-            toast("ابدأ جلسة المراجعة أولًا.");
-            return;
-        }
-
         lastCheckAt = System.currentTimeMillis();
         checkButton.setEnabled(false);
         statusView.setText("جارٍ طلب نتيجة الاسم المحدد: @" + name);
@@ -579,7 +574,9 @@ public class MainActivity extends Activity {
             row.setOnClickListener(v -> {
                 selectedIndex = index;
                 candidateInput.setText(candidates.get(index).name);
-                selectedView.setText("المحدد: @" + candidates.get(index).name);
+                if (selectedView != null) selectedView.setText("المحدد: @" + candidates.get(index).name);
+                statusView.setText("تم اختيار @" + candidates.get(index).name + " من القائمة. اضغط «فحص الاسم» للتحقق منه.");
+                saveState();
             });
             resultList.addView(row, rowLp);
         }
